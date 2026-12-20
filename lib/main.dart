@@ -727,6 +727,35 @@ class _PocketPadHomeState extends State<PocketPadHome> {
           ),
         );
 
+        final quickKeyboardBtn = GestureDetector(
+          onTap: () {
+            setState(() => _tabIndex = 1);
+            _focusKeyboardSignal.value++;
+          },
+          child: Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: _tabIndex == 1
+                  ? PocketPadColors.primaryContainer
+                  : PocketPadColors.surfaceContainerHigh,
+              border: Border.all(
+                color: _tabIndex == 1
+                    ? PocketPadColors.primary
+                    : PocketPadColors.outlineVariant,
+              ),
+            ),
+            child: Icon(
+              Icons.keyboard,
+              size: 16,
+              color: _tabIndex == 1
+                  ? PocketPadColors.onPrimaryContainer
+                  : PocketPadColors.onSurfaceVariant,
+            ),
+          ),
+        );
+
         final settingsBtn = GestureDetector(
           onTap: _openSettingsDialog,
           child: Container(
@@ -748,8 +777,20 @@ class _PocketPadHomeState extends State<PocketPadHome> {
         final controlsCluster = Row(
           mainAxisSize: MainAxisSize.min,
           children: leftHanded
-              ? [settingsBtn, const SizedBox(width: 8), statusPill]
-              : [statusPill, const SizedBox(width: 8), settingsBtn],
+              ? [
+                  settingsBtn,
+                  const SizedBox(width: 6),
+                  quickKeyboardBtn,
+                  const SizedBox(width: 6),
+                  statusPill,
+                ]
+              : [
+                  statusPill,
+                  const SizedBox(width: 6),
+                  quickKeyboardBtn,
+                  const SizedBox(width: 6),
+                  settingsBtn,
+                ],
         );
 
         final modeSwitcher = Container(
@@ -826,10 +867,6 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                       TrackpadTab(
                         transport: _transport,
                         settings: _settings,
-                        onTripleTapKeyboard: () {
-                          setState(() => _tabIndex = 1);
-                          _focusKeyboardSignal.value++;
-                        },
                       ),
                       KeyboardTab(
                         transport: _transport,
