@@ -103,6 +103,16 @@ class MainActivity : FlutterActivity() {
                         val ry = call.argument<Int>("ry") ?: 0
                         result.success(hidManager.sendGamepad(buttons, hat, lx, ly, rx, ry))
                     }
+                    "loadLocalState" -> {
+                        val f = java.io.File(applicationContext.filesDir, "pocketpad_state.json")
+                        result.success(if (f.exists()) f.readText() else null)
+                    }
+                    "saveLocalState" -> {
+                        val json = call.argument<String>("json") ?: "{}"
+                        val f = java.io.File(applicationContext.filesDir, "pocketpad_state.json")
+                        f.writeText(json)
+                        result.success(true)
+                    }
                     else -> result.notImplemented()
                 }
             }

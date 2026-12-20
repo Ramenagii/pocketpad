@@ -50,15 +50,27 @@ class _PocketPadHomeState extends State<PocketPadHome> {
     super.initState();
     _transport = createInputTransport();
     _voiceService = VoiceService();
+    _settings.load();
     _sub = _transport.events.listen((ev) {
       if (!mounted) return;
+      final prevState = _connectionState;
       setState(() {
         _connectionState = ev.connectionState;
         if (ev.deviceName != null) _connectedName = ev.deviceName;
         if (ev.deviceAddress != null) _connectedAddress = ev.deviceAddress;
         if (ev.registered != null) _hidRegistered = ev.registered!;
       });
+      if (ev.connectionState != prevState) {
+        if (ev.connectionState == HidConnectionState.connected) {
+          _settings.setLastHost(ev.deviceName, ev.deviceAddress);
+          _settings.addLog('Connected to ${ev.deviceName ?? ev.deviceAddress ?? "PC"}');
+        } else if (ev.connectionState == HidConnectionState.disconnected &&
+            prevState == HidConnectionState.connected) {
+          _settings.addLog('Disconnected from ${_connectedName ?? "PC"}');
+        }
+      }
       if (ev.errorMessage != null && mounted) {
+        _settings.addLog('Error: ${ev.errorMessage}');
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(ev.errorMessage!)),
         );
@@ -246,6 +258,67 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                         onChanged: _settings.setHapticsEnabled,
                       ),
                       const SizedBox(height: 8),
+
+                      // Local Activity Log (saved on device)
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Local Activity Log (Auto-Saved)',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: PocketPadColors.onSurfaceVariant,
+                            ),
+                          ),
+                          if (_settings.logs.isNotEmpty)
+                            TextButton(
+                              onPressed: _settings.clearLogs,
+                              style: TextButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              child: const Text(
+                                'Clear',
+                                style: TextStyle(fontSize: 11, color: PocketPadColors.outline),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Container(
+                        height: 92,
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: PocketPadColors.surfaceContainerLowest,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: PocketPadColors.outlineVariant),
+                        ),
+                        child: _settings.logs.isEmpty
+                            ? const Center(
+                                child: Text(
+                                  'No events logged yet.',
+                                  style: TextStyle(
+                                    fontFamily: 'monospace',
+                                    fontSize: 11,
+                                    color: PocketPadColors.outline,
+                                  ),
+                                ),
+                              )
+                            : ListView.builder(
+                                itemCount: _settings.logs.length,
+                                itemBuilder: (_, i) => Text(
+                                  _settings.logs[i],
+                                  style: const TextStyle(
+                                    fontFamily: 'monospace',
+                                    fontSize: 11,
+                                    color: PocketPadColors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                      ),
+                      const SizedBox(height: 10),
                       Align(
                         alignment: Alignment.centerRight,
                         child: OutlinedButton(
