@@ -7,7 +7,13 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Pocketpad</string>
+	<string>PocketPad</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>PocketPad uses Bluetooth to connect to your paired computer.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>PocketPad uses the microphone for Voice-to-Type dictation.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>PocketPad uses speech recognition to transcribe your voice into text.</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

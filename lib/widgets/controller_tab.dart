@@ -168,7 +168,21 @@ class _ControllerTabState extends State<ControllerTab> {
           ),
 
           Expanded(
-            child: isWide ? _buildLandscapeDeck() : _buildPortraitDeck(),
+            child: LayoutBuilder(
+              builder: (_, constraints) {
+                final landscapeSize = math.min(
+                  constraints.maxHeight - 28,
+                  (constraints.maxWidth - 48) / 4,
+                ).clamp(96.0, 152.0);
+                final portraitSize = math.min(
+                  (constraints.maxHeight - 56) / 2,
+                  (constraints.maxWidth - 32) / 2,
+                ).clamp(100.0, 156.0);
+                return isWide
+                    ? _buildLandscapeDeck(landscapeSize)
+                    : _buildPortraitDeck(portraitSize);
+              },
+            ),
           ),
 
           const Text(
@@ -184,12 +198,13 @@ class _ControllerTabState extends State<ControllerTab> {
     );
   }
 
-  Widget _buildLandscapeDeck() {
+  Widget _buildLandscapeDeck(double size) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       children: [
         _AnalogStick(
           label: 'L',
+          size: size,
           readoutNotifier: _leftReadout,
           onChanged: (x, y) {
             _lx = x;
@@ -198,9 +213,10 @@ class _ControllerTabState extends State<ControllerTab> {
             _send();
           },
         ),
-        _Dpad(currentHat: _hat, onHat: _setHat),
+        _Dpad(currentHat: _hat, size: size, onHat: _setHat),
         _AnalogStick(
           label: 'R',
+          size: size,
           readoutNotifier: _rightReadout,
           onChanged: (x, y) {
             _rx = x;
@@ -209,12 +225,12 @@ class _ControllerTabState extends State<ControllerTab> {
             _send();
           },
         ),
-        _FaceButtons(buttons: _buttons, onButton: _setButtonBit),
+        _FaceButtons(buttons: _buttons, size: size, onButton: _setButtonBit),
       ],
     );
   }
 
-  Widget _buildPortraitDeck() {
+  Widget _buildPortraitDeck(double size) {
     return Column(
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       children: [
@@ -223,6 +239,7 @@ class _ControllerTabState extends State<ControllerTab> {
           children: [
             _AnalogStick(
               label: 'L',
+              size: size,
               readoutNotifier: _leftReadout,
               onChanged: (x, y) {
                 _lx = x;
@@ -231,15 +248,16 @@ class _ControllerTabState extends State<ControllerTab> {
                 _send();
               },
             ),
-            _FaceButtons(buttons: _buttons, onButton: _setButtonBit),
+            _FaceButtons(buttons: _buttons, size: size, onButton: _setButtonBit),
           ],
         ),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
-            _Dpad(currentHat: _hat, onHat: _setHat),
+            _Dpad(currentHat: _hat, size: size, onHat: _setHat),
             _AnalogStick(
               label: 'R',
+              size: size,
               readoutNotifier: _rightReadout,
               onChanged: (x, y) {
                 _rx = x;
@@ -348,18 +366,24 @@ class _PillBtn extends StatelessWidget {
 
 class _FaceButtons extends StatelessWidget {
   final int buttons;
+  final double size;
   final void Function(int bit, bool down) onButton;
 
-  const _FaceButtons({required this.buttons, required this.onButton});
+  const _FaceButtons({
+    required this.buttons,
+    required this.size,
+    required this.onButton,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final btnSize = (size * 0.33).clamp(34.0, 48.0);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         SizedBox(
-          width: 140,
-          height: 140,
+          width: size,
+          height: size,
           child: Stack(
             alignment: Alignment.center,
             children: [
@@ -367,6 +391,7 @@ class _FaceButtons extends StatelessWidget {
                 top: 0,
                 child: _CircleBtn(
                   'Y',
+                  btnSize,
                   PocketPadColors.primary,
                   PocketPadColors.primaryContainer,
                   PocketPadColors.onPrimaryContainer,
@@ -378,6 +403,7 @@ class _FaceButtons extends StatelessWidget {
                 bottom: 0,
                 child: _CircleBtn(
                   'A',
+                  btnSize,
                   PocketPadColors.connected,
                   PocketPadColors.connected,
                   PocketPadColors.onConnected,
@@ -389,6 +415,7 @@ class _FaceButtons extends StatelessWidget {
                 left: 0,
                 child: _CircleBtn(
                   'X',
+                  btnSize,
                   PocketPadColors.secondary,
                   PocketPadColors.secondaryContainer,
                   PocketPadColors.onSecondaryContainer,
@@ -400,6 +427,7 @@ class _FaceButtons extends StatelessWidget {
                 right: 0,
                 child: _CircleBtn(
                   'B',
+                  btnSize,
                   PocketPadColors.error,
                   PocketPadColors.errorContainer,
                   PocketPadColors.onErrorContainer,
@@ -410,7 +438,7 @@ class _FaceButtons extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 4),
         const Text(
           'ACTION',
           style: TextStyle(fontFamily: 'monospace', fontSize: 11, color: PocketPadColors.outline),
@@ -422,6 +450,7 @@ class _FaceButtons extends StatelessWidget {
 
 class _CircleBtn extends StatelessWidget {
   final String label;
+  final double diameter;
   final Color fgColor;
   final Color activeBg;
   final Color activeFg;
@@ -430,6 +459,7 @@ class _CircleBtn extends StatelessWidget {
 
   const _CircleBtn(
     this.label,
+    this.diameter,
     this.fgColor,
     this.activeBg,
     this.activeFg,
@@ -445,8 +475,8 @@ class _CircleBtn extends StatelessWidget {
       onTapCancel: () => onChanged(false),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 80),
-        width: 46,
-        height: 46,
+        width: diameter,
+        height: diameter,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
@@ -458,7 +488,7 @@ class _CircleBtn extends StatelessWidget {
         child: Text(
           label,
           style: TextStyle(
-            fontSize: 16,
+            fontSize: (diameter * 0.35).clamp(13.0, 16.0),
             fontWeight: FontWeight.w600,
             color: active ? activeFg : fgColor,
           ),
@@ -470,19 +500,21 @@ class _CircleBtn extends StatelessWidget {
 
 class _Dpad extends StatelessWidget {
   final int currentHat;
+  final double size;
   final ValueChanged<int> onHat;
 
-  const _Dpad({required this.currentHat, required this.onHat});
+  const _Dpad({required this.currentHat, required this.size, required this.onHat});
 
   @override
   Widget build(BuildContext context) {
+    final btnSize = (size * 0.29).clamp(28.0, 42.0);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 140,
-          height: 140,
-          padding: const EdgeInsets.all(8),
+          width: size,
+          height: size,
+          padding: const EdgeInsets.all(6),
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: PocketPadColors.surfaceContainerLowest,
@@ -491,13 +523,13 @@ class _Dpad extends StatelessWidget {
           child: Stack(
             alignment: Alignment.center,
             children: [
-              Positioned(top: 0, child: _dirBtn(Icons.keyboard_arrow_up, 0)),
-              Positioned(right: 0, child: _dirBtn(Icons.keyboard_arrow_right, 2)),
-              Positioned(bottom: 0, child: _dirBtn(Icons.keyboard_arrow_down, 4)),
-              Positioned(left: 0, child: _dirBtn(Icons.keyboard_arrow_left, 6)),
+              Positioned(top: 0, child: _dirBtn(Icons.keyboard_arrow_up, 0, btnSize)),
+              Positioned(right: 0, child: _dirBtn(Icons.keyboard_arrow_right, 2, btnSize)),
+              Positioned(bottom: 0, child: _dirBtn(Icons.keyboard_arrow_down, 4, btnSize)),
+              Positioned(left: 0, child: _dirBtn(Icons.keyboard_arrow_left, 6, btnSize)),
               Container(
-                width: 16,
-                height: 16,
+                width: 14,
+                height: 14,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: PocketPadColors.surfaceContainer,
@@ -507,7 +539,7 @@ class _Dpad extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 4),
         const Text(
           '8-WAY HAT',
           style: TextStyle(fontFamily: 'monospace', fontSize: 11, color: PocketPadColors.outline),
@@ -516,15 +548,15 @@ class _Dpad extends StatelessWidget {
     );
   }
 
-  Widget _dirBtn(IconData icon, int hatValue) {
+  Widget _dirBtn(IconData icon, int hatValue, double btnSize) {
     final active = currentHat == hatValue;
     return GestureDetector(
       onTapDown: (_) => onHat(hatValue),
       onTapUp: (_) => onHat(8),
       onTapCancel: () => onHat(8),
       child: Container(
-        width: 40,
-        height: 40,
+        width: btnSize,
+        height: btnSize,
         decoration: BoxDecoration(
           color: active
               ? PocketPadColors.primaryContainer
@@ -546,11 +578,13 @@ class _Dpad extends StatelessWidget {
 
 class _AnalogStick extends StatefulWidget {
   final String label;
+  final double size;
   final ValueNotifier<String> readoutNotifier;
   final void Function(int x, int y) onChanged;
 
   const _AnalogStick({
     required this.label,
+    required this.size,
     required this.readoutNotifier,
     required this.onChanged,
   });
@@ -560,14 +594,14 @@ class _AnalogStick extends StatefulWidget {
 }
 
 class _AnalogStickState extends State<_AnalogStick> {
-  static const double _radius = 70;
   Offset _knob = Offset.zero;
   bool _active = false;
 
   void _update(Offset localPos) {
-    final center = const Offset(_radius, _radius);
+    final radius = widget.size / 2;
+    final center = Offset(radius, radius);
     var delta = localPos - center;
-    const maxTravel = _radius - 28;
+    final maxTravel = radius * 0.6;
     if (delta.distance > maxTravel) {
       delta = Offset.fromDirection(delta.direction, maxTravel);
     }
@@ -599,8 +633,8 @@ class _AnalogStickState extends State<_AnalogStick> {
           onPanEnd: (_) => _reset(),
           onPanCancel: _reset,
           child: SizedBox(
-            width: _radius * 2,
-            height: _radius * 2,
+            width: widget.size,
+            height: widget.size,
             child: CustomPaint(
               painter: _StickPainter(
                 knobOffset: _knob,
@@ -610,7 +644,7 @@ class _AnalogStickState extends State<_AnalogStick> {
             ),
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 4),
         ValueListenableBuilder<String>(
           valueListenable: widget.readoutNotifier,
           builder: (_, text, _) => Text(
