@@ -154,7 +154,7 @@ class AndroidBluetoothHidTransport implements InputTransport {
   @override
   Future<void> tapKey(int keycode, {int modifier = 0}) async {
     await sendKeyboard(modifier, [keycode]);
-    await Future<void>.delayed(const Duration(milliseconds: 12));
+    await Future<void>.delayed(const Duration(milliseconds: 4));
     await sendKeyboard(0, const []);
   }
 
@@ -165,7 +165,7 @@ class AndroidBluetoothHidTransport implements InputTransport {
       final hid = charToHidKey(ch);
       if (hid != null) {
         await tapKey(hid.keycode, modifier: hid.modifier | extraModifier);
-        await Future<void>.delayed(const Duration(milliseconds: 8));
+        await Future<void>.delayed(const Duration(milliseconds: 4));
       }
     }
   }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../services/input_transport.dart';
@@ -13,28 +14,60 @@ class TrackpadTab extends StatefulWidget {
 }
 
 class _TrackpadTabState extends State<TrackpadTab> {
-  double _sensitivity = 1.6;
+  double _sensitivity = 2.0;
   int _buttonsMask = 0;
 
   final Map<int, Offset> _activePointers = {};
   bool _movedSignificantly = false;
   int _maxPointersInGesture = 0;
   DateTime? _gestureStart;
-  double _accumX = 0;
-  double _accumY = 0;
-  double _accumWheel = 0;
 
-  Offset? _reticlePos;
-  bool _touching = false;
-  int _lastDx = 0;
-  int _lastDy = 0;
+  double _pendingDx = 0;
+  double _pendingDy = 0;
+  double _pendingWheel = 0;
+  Timer? _flushTimer;
+
+  final ValueNotifier<Offset?> _reticleNotifier = ValueNotifier<Offset?>(null);
+  final ValueNotifier<bool> _touchingNotifier = ValueNotifier<bool>(false);
+  final ValueNotifier<String> _deltaNotifier = ValueNotifier<String>('dx: 0  dy: 0');
+
+  @override
+  void dispose() {
+    _flushTimer?.cancel();
+    _reticleNotifier.dispose();
+    _touchingNotifier.dispose();
+    _deltaNotifier.dispose();
+    super.dispose();
+  }
+
+  void _startFlushLoop() {
+    _flushTimer ??= Timer.periodic(const Duration(milliseconds: 16), (_) => _flushDeltas());
+  }
+
+  void _stopFlushLoop() {
+    _flushDeltas();
+    _flushTimer?.cancel();
+    _flushTimer = null;
+  }
+
+  void _flushDeltas() {
+    final dx = _pendingDx.truncate().clamp(-127, 127);
+    final dy = _pendingDy.truncate().clamp(-127, 127);
+    final wheel = _pendingWheel.truncate().clamp(-127, 127);
+    if (dx == 0 && dy == 0 && wheel == 0) return;
+
+    _pendingDx -= dx;
+    _pendingDy -= dy;
+    _pendingWheel -= wheel;
+    _deltaNotifier.value = 'dx: $dx  dy: $dy';
+    widget.transport.sendMouse(_buttonsMask, dx, dy, wheel);
+  }
 
   void _onPointerDown(PointerDownEvent e) {
     _activePointers[e.pointer] = e.localPosition;
-    setState(() {
-      _touching = true;
-      _reticlePos = e.localPosition;
-    });
+    _touchingNotifier.value = true;
+    _reticleNotifier.value = e.localPosition;
+    _startFlushLoop();
     if (_activePointers.length == 1) {
       _movedSignificantly = false;
       _maxPointersInGesture = 1;
@@ -55,35 +88,18 @@ class _TrackpadTabState extends State<TrackpadTab> {
     }
 
     if (_activePointers.length == 1) {
-      _accumX += delta.dx * _sensitivity;
-      _accumY += delta.dy * _sensitivity;
-      final dx = _accumX.truncate();
-      final dy = _accumY.truncate();
-      if (dx != 0 || dy != 0) {
-        _accumX -= dx;
-        _accumY -= dy;
-        setState(() {
-          _reticlePos = e.localPosition;
-          _lastDx = dx;
-          _lastDy = dy;
-        });
-        widget.transport.sendMouse(_buttonsMask, dx, dy, 0);
-      } else {
-        setState(() => _reticlePos = e.localPosition);
-      }
+      _pendingDx += delta.dx * _sensitivity;
+      _pendingDy += delta.dy * _sensitivity;
+      _reticleNotifier.value = e.localPosition;
     } else if (_activePointers.length == 2) {
-      _accumWheel += (-delta.dy / 14.0);
-      final wheel = _accumWheel.truncate();
-      if (wheel != 0) {
-        _accumWheel -= wheel;
-        widget.transport.sendMouse(_buttonsMask, 0, 0, wheel);
-      }
+      _pendingWheel += (-delta.dy / 12.0);
     }
   }
 
   void _onPointerUp(PointerUpEvent e) {
     _activePointers.remove(e.pointer);
     if (_activePointers.isEmpty) {
+      _stopFlushLoop();
       final elapsed = _gestureStart == null
           ? const Duration(seconds: 1)
           : DateTime.now().difference(_gestureStart!);
@@ -94,24 +110,25 @@ class _TrackpadTabState extends State<TrackpadTab> {
           _tapMouseButton(0x02);
         }
       }
-      _accumX = 0;
-      _accumY = 0;
-      _accumWheel = 0;
-      setState(() => _touching = false);
+      _pendingDx = 0;
+      _pendingDy = 0;
+      _pendingWheel = 0;
+      _touchingNotifier.value = false;
     }
   }
 
   void _onPointerCancel(PointerCancelEvent e) {
     _activePointers.remove(e.pointer);
     if (_activePointers.isEmpty) {
-      setState(() => _touching = false);
+      _stopFlushLoop();
+      _touchingNotifier.value = false;
     }
   }
 
   Future<void> _tapMouseButton(int mask) async {
     HapticFeedback.lightImpact();
     await widget.transport.sendMouse(_buttonsMask | mask, 0, 0, 0);
-    await Future<void>.delayed(const Duration(milliseconds: 25));
+    await Future<void>.delayed(const Duration(milliseconds: 16));
     await widget.transport.sendMouse(_buttonsMask, 0, 0, 0);
   }
 
@@ -158,8 +175,8 @@ class _TrackpadTabState extends State<TrackpadTab> {
                   child: Slider(
                     value: _sensitivity,
                     min: 0.6,
-                    max: 3.2,
-                    divisions: 26,
+                    max: 4.0,
+                    divisions: 34,
                     onChanged: (v) => setState(() => _sensitivity = v),
                   ),
                 ),
@@ -177,14 +194,13 @@ class _TrackpadTabState extends State<TrackpadTab> {
           ),
           SizedBox(height: isLandscape ? 8 : 12),
 
-          // Precision Touch Surface with Dot Grid & Live Reticle
+          // Precision Touch Surface with Dot Grid & Zero-Rebuild Live Reticle
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final center = Offset(constraints.maxWidth / 2, constraints.maxHeight / 2);
-                final raw = _reticlePos ?? center;
-                final rx = raw.dx.clamp(24.0, (constraints.maxWidth - 24.0).clamp(24.0, double.infinity));
-                final ry = raw.dy.clamp(24.0, (constraints.maxHeight - 24.0).clamp(24.0, double.infinity));
+                final maxX = (constraints.maxWidth - 24.0).clamp(24.0, double.infinity);
+                final maxY = (constraints.maxHeight - 24.0).clamp(24.0, double.infinity);
 
                 return Listener(
                   onPointerDown: _onPointerDown,
@@ -202,37 +218,55 @@ class _TrackpadTabState extends State<TrackpadTab> {
                       ),
                       child: Stack(
                         children: [
-                          Positioned.fill(child: CustomPaint(painter: _DotGridPainter())),
-                          // Live Touch Reticle
-                          Positioned(
-                            left: rx - 20,
-                            top: ry - 20,
-                            child: IgnorePointer(
-                              child: AnimatedOpacity(
-                                duration: const Duration(milliseconds: 80),
-                                opacity: _touching ? 1.0 : 0.6,
-                                child: Container(
-                                  width: 40,
-                                  height: 40,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: PocketPadColors.primaryContainer.withValues(alpha: 0.12),
-                                    border: Border.all(
-                                      color: PocketPadColors.primary.withValues(alpha: 0.45),
-                                    ),
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: Container(
-                                    width: 6,
-                                    height: 6,
-                                    decoration: const BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: PocketPadColors.primary,
-                                    ),
+                          Positioned.fill(
+                            child: RepaintBoundary(
+                              child: CustomPaint(painter: _DotGridPainter()),
+                            ),
+                          ),
+                          // Live Touch Reticle (updates via ValueListenableBuilder, zero setState)
+                          ValueListenableBuilder<Offset?>(
+                            valueListenable: _reticleNotifier,
+                            builder: (_, pos, _) {
+                              final raw = pos ?? center;
+                              final rx = raw.dx.clamp(24.0, maxX);
+                              final ry = raw.dy.clamp(24.0, maxY);
+                              return Positioned(
+                                left: rx - 20,
+                                top: ry - 20,
+                                child: IgnorePointer(
+                                  child: ValueListenableBuilder<bool>(
+                                    valueListenable: _touchingNotifier,
+                                    builder: (_, touching, _) {
+                                      return Opacity(
+                                        opacity: touching ? 1.0 : 0.6,
+                                        child: Container(
+                                          width: 40,
+                                          height: 40,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: PocketPadColors.primaryContainer
+                                                .withValues(alpha: 0.12),
+                                            border: Border.all(
+                                              color: PocketPadColors.primary
+                                                  .withValues(alpha: 0.45),
+                                            ),
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: Container(
+                                            width: 6,
+                                            height: 6,
+                                            decoration: const BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              color: PocketPadColors.primary,
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    },
                                   ),
                                 ),
-                              ),
-                            ),
+                              );
+                            },
                           ),
                           Padding(
                             padding: const EdgeInsets.all(12),
@@ -250,12 +284,15 @@ class _TrackpadTabState extends State<TrackpadTab> {
                                         color: PocketPadColors.outline,
                                       ),
                                     ),
-                                    Text(
-                                      'dx: $_lastDx  dy: $_lastDy',
-                                      style: const TextStyle(
-                                        fontFamily: 'monospace',
-                                        fontSize: 12,
-                                        color: PocketPadColors.outline,
+                                    ValueListenableBuilder<String>(
+                                      valueListenable: _deltaNotifier,
+                                      builder: (_, text, _) => Text(
+                                        text,
+                                        style: const TextStyle(
+                                          fontFamily: 'monospace',
+                                          fontSize: 12,
+                                          color: PocketPadColors.outline,
+                                        ),
                                       ),
                                     ),
                                   ],

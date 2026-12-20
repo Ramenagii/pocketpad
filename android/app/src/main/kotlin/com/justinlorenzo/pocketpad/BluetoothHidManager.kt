@@ -55,6 +55,24 @@ class BluetoothHidManager(
             }
         }
 
+        override fun onGetReport(device: BluetoothDevice, type: Byte, id: Byte, bufferSize: Int) {
+            val size = when (id.toInt()) {
+                HidDescriptors.REPORT_ID_KEYBOARD -> 8
+                HidDescriptors.REPORT_ID_MOUSE -> 4
+                HidDescriptors.REPORT_ID_GAMEPAD -> 7
+                else -> 0
+            }
+            if (size > 0) {
+                hidDevice?.replyReport(device, type, id, ByteArray(size))
+            } else {
+                hidDevice?.reportError(device, BluetoothHidDevice.ERROR_RSP_INVALID_RPT_ID)
+            }
+        }
+
+        override fun onSetProtocol(device: BluetoothDevice, protocol: Byte) {
+            // Accept protocol changes cleanly so Windows never stalls.
+        }
+
         override fun onConnectionStateChanged(device: BluetoothDevice, state: Int) {
             when (state) {
                 BluetoothProfile.STATE_CONNECTED -> {
@@ -110,15 +128,8 @@ class BluetoothHidManager(
                 BluetoothHidDevice.SUBCLASS1_COMBO,
                 HidDescriptors.COMPOSITE_DESCRIPTOR
             )
-            val qosOut = BluetoothHidDeviceAppQosSettings(
-                BluetoothHidDeviceAppQosSettings.SERVICE_BEST_EFFORT,
-                800,
-                9,
-                0,
-                11250,
-                BluetoothHidDeviceAppQosSettings.MAX
-            )
-            val ok = deviceProxy.registerApp(sdp, null, qosOut, executor, hidCallback)
+            // Pass null QoS so the Bluetooth stack uses full native HID bandwidth without throttling.
+            val ok = deviceProxy.registerApp(sdp, null, null, executor, hidCallback)
             if (!ok) {
                 emit(mapOf("type" to "error", "message" to "registerApp returned false"))
             }
@@ -196,7 +207,13 @@ class BluetoothHidManager(
         for (i in 0 until minOf(6, keys.size)) {
             payload[2 + i] = (keys[i] and 0xFF).toByte()
         }
-        return proxy.sendReport(host, HidDescriptors.REPORT_ID_KEYBOARD, payload)
+        executor.execute {
+            try {
+                proxy.sendReport(host, HidDescriptors.REPORT_ID_KEYBOARD, payload)
+            } catch (_: Exception) {
+            }
+        }
+        return true
     }
 
     fun sendMouse(buttons: Int, dx: Int, dy: Int, wheel: Int): Boolean {
@@ -208,7 +225,13 @@ class BluetoothHidManager(
             dy.coerceIn(-127, 127).toByte(),
             wheel.coerceIn(-127, 127).toByte()
         )
-        return proxy.sendReport(host, HidDescriptors.REPORT_ID_MOUSE, payload)
+        executor.execute {
+            try {
+                proxy.sendReport(host, HidDescriptors.REPORT_ID_MOUSE, payload)
+            } catch (_: Exception) {
+            }
+        }
+        return true
     }
 
     fun sendGamepad(buttons: Int, hat: Int, lx: Int, ly: Int, rx: Int, ry: Int): Boolean {
@@ -223,6 +246,12 @@ class BluetoothHidManager(
             rx.coerceIn(-127, 127).toByte(),
             ry.coerceIn(-127, 127).toByte()
         )
-        return proxy.sendReport(host, HidDescriptors.REPORT_ID_GAMEPAD, payload)
+        executor.execute {
+            try {
+                proxy.sendReport(host, HidDescriptors.REPORT_ID_GAMEPAD, payload)
+            } catch (_: Exception) {
+            }
+        }
+        return true
     }
 }
