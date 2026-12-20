@@ -1,0 +1,34 @@
+import 'package:flutter/foundation.dart';
+
+enum DominantHand { right, left }
+
+/// Shared reactive app settings for handedness, trackpad sensitivity, and haptics.
+class AppSettings extends ChangeNotifier {
+  DominantHand _dominantHand = DominantHand.right;
+  double _mouseSensitivity = 2.0;
+  bool _hapticsEnabled = true;
+
+  DominantHand get dominantHand => _dominantHand;
+  bool get isLeftHanded => _dominantHand == DominantHand.left;
+  double get mouseSensitivity => _mouseSensitivity;
+  bool get hapticsEnabled => _hapticsEnabled;
+
+  void setDominantHand(DominantHand hand) {
+    if (_dominantHand == hand) return;
+    _dominantHand = hand;
+    notifyListeners();
+  }
+
+  void setMouseSensitivity(double value) {
+    final clamped = value.clamp(0.6, 4.0);
+    if (_mouseSensitivity == clamped) return;
+    _mouseSensitivity = clamped;
+    notifyListeners();
+  }
+
+  void setHapticsEnabled(bool enabled) {
+    if (_hapticsEnabled == enabled) return;
+    _hapticsEnabled = enabled;
+    notifyListeners();
+  }
+}

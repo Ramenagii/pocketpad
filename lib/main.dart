@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
+import 'services/app_settings.dart';
 import 'services/input_transport.dart';
 import 'services/voice_service.dart';
 import 'theme/pocketpad_theme.dart';
@@ -35,6 +36,7 @@ class PocketPadHome extends StatefulWidget {
 class _PocketPadHomeState extends State<PocketPadHome> {
   late final InputTransport _transport;
   late final VoiceService _voiceService;
+  final AppSettings _settings = AppSettings();
   StreamSubscription<HidStatusEvent>? _sub;
 
   int _tabIndex = 0;
@@ -77,7 +79,165 @@ class _PocketPadHomeState extends State<PocketPadHome> {
   void dispose() {
     _sub?.cancel();
     _transport.unregister();
+    _settings.dispose();
     super.dispose();
+  }
+
+  void _openSettingsDialog() {
+    showDialog<void>(
+      context: context,
+      barrierColor: PocketPadColors.surfaceContainerLowest.withValues(alpha: 0.8),
+      builder: (ctx) {
+        return ListenableBuilder(
+          listenable: _settings,
+          builder: (_, _) {
+            return Dialog(
+              backgroundColor: PocketPadColors.surfaceContainerLow,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+                side: const BorderSide(color: PocketPadColors.outlineVariant),
+              ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 380),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Settings',
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                    color: PocketPadColors.onSurface,
+                                  ),
+                                ),
+                                SizedBox(height: 2),
+                                Text(
+                                  'Customize handedness and trackpad feel.',
+                                  style: TextStyle(fontSize: 12, color: PocketPadColors.outline),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: () => Navigator.pop(ctx),
+                            icon: const Icon(Icons.close, size: 20, color: PocketPadColors.outline),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Dominant Hand Selector
+                      const Text(
+                        'Dominant Hand',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: PocketPadColors.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _HandOption(
+                              label: 'Left-Handed',
+                              selected: _settings.isLeftHanded,
+                              onTap: () => _settings.setDominantHand(DominantHand.left),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _HandOption(
+                              label: 'Right-Handed',
+                              selected: !_settings.isLeftHanded,
+                              onTap: () => _settings.setDominantHand(DominantHand.right),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Trackpad Sensitivity
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Trackpad Speed',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: PocketPadColors.onSurfaceVariant,
+                            ),
+                          ),
+                          Text(
+                            '${_settings.mouseSensitivity.toStringAsFixed(1)}x',
+                            style: const TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 12,
+                              color: PocketPadColors.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+                      Slider(
+                        value: _settings.mouseSensitivity,
+                        min: 0.6,
+                        max: 4.0,
+                        divisions: 34,
+                        onChanged: _settings.setMouseSensitivity,
+                      ),
+
+                      // Haptics toggle
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text(
+                          'Haptic Feedback',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: PocketPadColors.onSurface,
+                          ),
+                        ),
+                        value: _settings.hapticsEnabled,
+                        activeThumbColor: PocketPadColors.primaryContainer,
+                        onChanged: _settings.setHapticsEnabled,
+                      ),
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: OutlinedButton(
+                          onPressed: () => Navigator.pop(ctx),
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: PocketPadColors.surfaceContainerHigh,
+                            foregroundColor: PocketPadColors.onSurface,
+                            side: const BorderSide(color: PocketPadColors.outlineVariant),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          child: const Text('Done'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   Future<void> _openConnectSheet() async {
@@ -338,172 +498,260 @@ class _PocketPadHomeState extends State<PocketPadHome> {
       HidConnectionState.disconnected => _hidRegistered ? 'Ready' : 'Offline',
     };
 
-    return Scaffold(
-      body: SafeArea(
-        child: Column(
+    return ListenableBuilder(
+      listenable: _settings,
+      builder: (_, _) {
+        final leftHanded = _settings.isLeftHanded;
+        final brandWidget = Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            // Persistent Top App Bar (Portrait + Landscape adaptive)
             Container(
-              height: isLandscape ? 48 : 56,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: const BoxDecoration(
-                color: PocketPadColors.surface,
-                border: Border(
-                  bottom: BorderSide(color: PocketPadColors.outlineVariant),
-                ),
+              width: isLandscape ? 28 : 32,
+              height: isLandscape ? 28 : 32,
+              decoration: BoxDecoration(
+                color: PocketPadColors.primaryContainer,
+                borderRadius: BorderRadius.circular(6),
               ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
+              child: Icon(
+                Icons.gamepad,
+                size: isLandscape ? 18 : 20,
+                color: PocketPadColors.onPrimaryContainer,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              'PocketPad',
+              style: TextStyle(
+                fontSize: isLandscape ? 16 : 20,
+                fontWeight: FontWeight.w600,
+                letterSpacing: -0.2,
+                color: PocketPadColors.onSurface,
+              ),
+            ),
+          ],
+        );
+
+        final statusPill = GestureDetector(
+          onTap: _openConnectSheet,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: PocketPadColors.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: PocketPadColors.outlineVariant),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: statusColor,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  statusLabel,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: PocketPadColors.onSurface,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+
+        final settingsBtn = GestureDetector(
+          onTap: _openSettingsDialog,
+          child: Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: PocketPadColors.surfaceContainerHigh,
+              border: Border.all(color: PocketPadColors.outlineVariant),
+            ),
+            child: const Icon(
+              Icons.tune,
+              size: 16,
+              color: PocketPadColors.onSurfaceVariant,
+            ),
+          ),
+        );
+
+        final controlsCluster = Row(
+          mainAxisSize: MainAxisSize.min,
+          children: leftHanded
+              ? [settingsBtn, const SizedBox(width: 8), statusPill]
+              : [statusPill, const SizedBox(width: 8), settingsBtn],
+        );
+
+        final modeSwitcher = Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: PocketPadColors.surfaceContainerLowest,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: PocketPadColors.outlineVariant),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _LandscapeTabPill(
+                icon: Icons.mouse,
+                label: 'Mouse',
+                active: _tabIndex == 0,
+                onTap: () => setState(() => _tabIndex = 0),
+              ),
+              const SizedBox(width: 4),
+              _LandscapeTabPill(
+                icon: Icons.keyboard,
+                label: 'Keyboard',
+                active: _tabIndex == 1,
+                onTap: () => setState(() => _tabIndex = 1),
+              ),
+              const SizedBox(width: 4),
+              _LandscapeTabPill(
+                icon: Icons.sports_esports,
+                label: 'Controller',
+                active: _tabIndex == 2,
+                onTap: () => setState(() => _tabIndex = 2),
+              ),
+            ],
+          ),
+        );
+
+        return Scaffold(
+          body: SafeArea(
+            child: Column(
+              children: [
+                // Persistent Top App Bar (mirrors for Left-Handed vs Right-Handed)
+                Container(
+                  height: isLandscape ? 48 : 56,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  decoration: const BoxDecoration(
+                    color: PocketPadColors.surface,
+                    border: Border(
+                      bottom: BorderSide(color: PocketPadColors.outlineVariant),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Container(
-                        width: isLandscape ? 28 : 32,
-                        height: isLandscape ? 28 : 32,
-                        decoration: BoxDecoration(
-                          color: PocketPadColors.primaryContainer,
-                          borderRadius: BorderRadius.circular(6),
+                      leftHanded ? controlsCluster : brandWidget,
+                      if (isLandscape) ...[
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: modeSwitcher,
+                          ),
                         ),
-                        child: Icon(
-                          Icons.gamepad,
-                          size: isLandscape ? 18 : 20,
-                          color: PocketPadColors.onPrimaryContainer,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'PocketPad',
-                        style: TextStyle(
-                          fontSize: isLandscape ? 16 : 20,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: -0.2,
-                          color: PocketPadColors.onSurface,
-                        ),
-                      ),
+                        const SizedBox(width: 8),
+                      ],
+                      leftHanded ? brandWidget : controlsCluster,
                     ],
                   ),
-                  if (isLandscape)
-                    Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: PocketPadColors.surfaceContainerLowest,
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: PocketPadColors.outlineVariant),
+                ),
+
+                Expanded(
+                  child: IndexedStack(
+                    index: _tabIndex,
+                    children: [
+                      TrackpadTab(transport: _transport, settings: _settings),
+                      KeyboardTab(transport: _transport, voiceService: _voiceService),
+                      ControllerTab(transport: _transport),
+                    ],
+                  ),
+                ),
+
+                if (!isLandscape)
+                  Container(
+                    height: 64,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    decoration: const BoxDecoration(
+                      color: PocketPadColors.surfaceContainerLowest,
+                      border: Border(
+                        top: BorderSide(color: PocketPadColors.outlineVariant),
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _LandscapeTabPill(
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: _BottomNavItem(
                             icon: Icons.mouse,
                             label: 'Mouse',
                             active: _tabIndex == 0,
                             onTap: () => setState(() => _tabIndex = 0),
                           ),
-                          const SizedBox(width: 4),
-                          _LandscapeTabPill(
+                        ),
+                        Expanded(
+                          child: _BottomNavItem(
                             icon: Icons.keyboard,
                             label: 'Keyboard',
                             active: _tabIndex == 1,
                             onTap: () => setState(() => _tabIndex = 1),
                           ),
-                          const SizedBox(width: 4),
-                          _LandscapeTabPill(
+                        ),
+                        Expanded(
+                          child: _BottomNavItem(
                             icon: Icons.sports_esports,
                             label: 'Controller',
                             active: _tabIndex == 2,
                             onTap: () => setState(() => _tabIndex = 2),
                           ),
-                        ],
-                      ),
-                    ),
-                  GestureDetector(
-                    onTap: _openConnectSheet,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: PocketPadColors.surfaceContainerHigh,
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: PocketPadColors.outlineVariant),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 8,
-                            height: 8,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: statusColor,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            statusLabel,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                              color: PocketPadColors.onSurface,
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
+              ],
             ),
+          ),
+        );
+      },
+    );
+  }
+}
 
-            Expanded(
-              child: IndexedStack(
-                index: _tabIndex,
-                children: [
-                  TrackpadTab(transport: _transport),
-                  KeyboardTab(transport: _transport, voiceService: _voiceService),
-                  ControllerTab(transport: _transport),
-                ],
-              ),
-            ),
+class _HandOption extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
 
-            if (!isLandscape)
-              Container(
-                height: 64,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                decoration: const BoxDecoration(
-                  color: PocketPadColors.surfaceContainerLowest,
-                  border: Border(
-                    top: BorderSide(color: PocketPadColors.outlineVariant),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _BottomNavItem(
-                        icon: Icons.mouse,
-                        label: 'Mouse',
-                        active: _tabIndex == 0,
-                        onTap: () => setState(() => _tabIndex = 0),
-                      ),
-                    ),
-                    Expanded(
-                      child: _BottomNavItem(
-                        icon: Icons.keyboard,
-                        label: 'Keyboard',
-                        active: _tabIndex == 1,
-                        onTap: () => setState(() => _tabIndex = 1),
-                      ),
-                    ),
-                    Expanded(
-                      child: _BottomNavItem(
-                        icon: Icons.sports_esports,
-                        label: 'Controller',
-                        active: _tabIndex == 2,
-                        onTap: () => setState(() => _tabIndex = 2),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
+  const _HandOption({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected
+              ? PocketPadColors.primaryContainer
+              : PocketPadColors.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected ? PocketPadColors.primary : PocketPadColors.outlineVariant,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: selected
+                ? PocketPadColors.onPrimaryContainer
+                : PocketPadColors.onSurface,
+          ),
         ),
       ),
     );

@@ -33,8 +33,11 @@ class _KeyboardTabState extends State<KeyboardTab> {
 
   StreamSubscription<VoiceEvent>? _voiceSub;
   bool _listening = false;
+  bool _acceptingVoiceText = false;
+  int _voiceSessionId = 0;
   String _liveTranscript = '';
   String _lastVoicePartial = '';
+  Future<void> _voiceTypeQueue = Future<void>.value();
 
   @override
   void initState() {
@@ -103,11 +106,13 @@ class _KeyboardTabState extends State<KeyboardTab> {
   Future<void> _toggleMic() async {
     HapticFeedback.mediumImpact();
     if (_listening) {
+      _voiceSessionId++;
+      _acceptingVoiceText = false;
+      _lastVoicePartial = '';
       await widget.voiceService.stop();
-      setState(() {
-        _listening = false;
-        _lastVoicePartial = '';
-      });
+      if (mounted) {
+        setState(() => _listening = false);
+      }
       return;
     }
 
@@ -120,42 +125,54 @@ class _KeyboardTabState extends State<KeyboardTab> {
       }
       return;
     }
+    _voiceSessionId++;
     _lastVoicePartial = '';
+    _acceptingVoiceText = true;
     final ok = await widget.voiceService.start(continuous: true);
     if (mounted) {
       setState(() => _listening = ok);
+      if (!ok) _acceptingVoiceText = false;
     }
+  }
+
+  void _enqueueVoiceDelta(int sessionId, String nextText, {required bool resetAfter}) {
+    _voiceTypeQueue = _voiceTypeQueue.then((_) async {
+      if (!_acceptingVoiceText || sessionId != _voiceSessionId) return;
+      final delta = computeTextDelta(_lastVoicePartial, nextText);
+      for (int i = 0; i < delta.backspaces; i++) {
+        if (!_acceptingVoiceText || sessionId != _voiceSessionId) return;
+        await widget.transport.tapKey(HidKeyCodes.backspace);
+      }
+      if (delta.textToType.isNotEmpty) {
+        if (!_acceptingVoiceText || sessionId != _voiceSessionId) return;
+        await widget.transport.typeText(delta.textToType);
+      }
+      _lastVoicePartial = resetAfter ? '' : nextText;
+    });
   }
 
   Future<void> _handleVoiceEvent(VoiceEvent event) async {
     if (!mounted) return;
     switch (event.type) {
       case 'state':
-        setState(() => _listening = event.listening ?? false);
+        final isNowListening = event.listening ?? false;
+        setState(() => _listening = isNowListening);
+        if (!isNowListening) {
+          _acceptingVoiceText = false;
+          _lastVoicePartial = '';
+        }
         break;
       case 'partial':
+        if (!_acceptingVoiceText) return;
         final partial = event.text ?? '';
         setState(() => _liveTranscript = partial);
-        final delta = computeTextDelta(_lastVoicePartial, partial);
-        for (int i = 0; i < delta.backspaces; i++) {
-          await widget.transport.tapKey(HidKeyCodes.backspace);
-        }
-        if (delta.textToType.isNotEmpty) {
-          await widget.transport.typeText(delta.textToType);
-        }
-        _lastVoicePartial = partial;
+        _enqueueVoiceDelta(_voiceSessionId, partial, resetAfter: false);
         break;
       case 'final':
+        if (!_acceptingVoiceText) return;
         final finalText = event.text ?? '';
         setState(() => _liveTranscript = finalText);
-        final delta = computeTextDelta(_lastVoicePartial, '$finalText ');
-        for (int i = 0; i < delta.backspaces; i++) {
-          await widget.transport.tapKey(HidKeyCodes.backspace);
-        }
-        if (delta.textToType.isNotEmpty) {
-          await widget.transport.typeText(delta.textToType);
-        }
-        _lastVoicePartial = '';
+        _enqueueVoiceDelta(_voiceSessionId, '$finalText ', resetAfter: true);
         break;
       case 'error':
         if (event.errorMessage != null) {

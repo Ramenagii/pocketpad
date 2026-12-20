@@ -1,19 +1,24 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import '../services/app_settings.dart';
 import '../services/input_transport.dart';
 import '../theme/pocketpad_theme.dart';
 
 class TrackpadTab extends StatefulWidget {
   final InputTransport transport;
+  final AppSettings settings;
 
-  const TrackpadTab({super.key, required this.transport});
+  const TrackpadTab({
+    super.key,
+    required this.transport,
+    required this.settings,
+  });
 
   @override
   State<TrackpadTab> createState() => _TrackpadTabState();
 }
 
 class _TrackpadTabState extends State<TrackpadTab> {
-  double _sensitivity = 2.0;
   int _buttonsMask = 0;
 
   final Map<int, Offset> _activePointers = {};
@@ -21,20 +26,36 @@ class _TrackpadTabState extends State<TrackpadTab> {
   int _maxPointersInGesture = 0;
   DateTime? _gestureStart;
 
+  // Double-tap & hold to drag-select state
+  DateTime? _lastSingleTapUp;
+  bool _doubleTapDragActive = false;
+
   double _pendingDx = 0;
   double _pendingDy = 0;
   double _pendingWheel = 0;
 
   final ValueNotifier<Offset?> _reticleNotifier = ValueNotifier<Offset?>(null);
   final ValueNotifier<bool> _touchingNotifier = ValueNotifier<bool>(false);
+  final ValueNotifier<bool> _dragLockNotifier = ValueNotifier<bool>(false);
   final ValueNotifier<String> _deltaNotifier = ValueNotifier<String>('dx: 0  dy: 0');
 
   @override
   void dispose() {
     _reticleNotifier.dispose();
     _touchingNotifier.dispose();
+    _dragLockNotifier.dispose();
     _deltaNotifier.dispose();
     super.dispose();
+  }
+
+  int get _effectiveButtons => _buttonsMask | (_doubleTapDragActive ? 0x01 : 0);
+
+  void _hapticLight() {
+    if (widget.settings.hapticsEnabled) HapticFeedback.lightImpact();
+  }
+
+  void _hapticClick() {
+    if (widget.settings.hapticsEnabled) HapticFeedback.selectionClick();
   }
 
   void _flushDeltas() {
@@ -47,7 +68,7 @@ class _TrackpadTabState extends State<TrackpadTab> {
     _pendingDy -= dy;
     _pendingWheel -= wheel;
     _deltaNotifier.value = 'dx: $dx  dy: $dy';
-    widget.transport.sendMouse(_buttonsMask, dx, dy, wheel);
+    widget.transport.sendMouse(_effectiveButtons, dx, dy, wheel);
   }
 
   void _onPointerDown(PointerDownEvent e) {
@@ -57,7 +78,18 @@ class _TrackpadTabState extends State<TrackpadTab> {
     if (_activePointers.length == 1) {
       _movedSignificantly = false;
       _maxPointersInGesture = 1;
-      _gestureStart = DateTime.now();
+      final now = DateTime.now();
+      _gestureStart = now;
+
+      // Double-tap & hold within 280ms engages left-button drag-select.
+      if (_lastSingleTapUp != null &&
+          now.difference(_lastSingleTapUp!).inMilliseconds <= 280) {
+        _doubleTapDragActive = true;
+        _dragLockNotifier.value = true;
+        _lastSingleTapUp = null;
+        _hapticLight();
+        widget.transport.sendMouse(_effectiveButtons, 0, 0, 0);
+      }
     } else if (_activePointers.length > _maxPointersInGesture) {
       _maxPointersInGesture = _activePointers.length;
     }
@@ -75,10 +107,10 @@ class _TrackpadTabState extends State<TrackpadTab> {
     }
 
     if (_activePointers.length == 1) {
-      // Dynamic pointer acceleration: precise when slow, effortless across screen when fast.
+      final sens = widget.settings.mouseSensitivity;
       final accel = 1.0 + (dist / 18.0).clamp(0.0, 1.4);
-      _pendingDx += delta.dx * _sensitivity * accel;
-      _pendingDy += delta.dy * _sensitivity * accel;
+      _pendingDx += delta.dx * sens * accel;
+      _pendingDy += delta.dy * sens * accel;
       _reticleNotifier.value = e.localPosition;
       _flushDeltas();
     } else if (_activePointers.length == 2) {
@@ -91,16 +123,27 @@ class _TrackpadTabState extends State<TrackpadTab> {
     _activePointers.remove(e.pointer);
     if (_activePointers.isEmpty) {
       _flushDeltas();
+      final now = DateTime.now();
       final elapsed = _gestureStart == null
           ? const Duration(seconds: 1)
-          : DateTime.now().difference(_gestureStart!);
-      if (!_movedSignificantly && elapsed.inMilliseconds < 250) {
+          : now.difference(_gestureStart!);
+
+      if (_doubleTapDragActive) {
+        _doubleTapDragActive = false;
+        _dragLockNotifier.value = false;
+        widget.transport.sendMouse(_effectiveButtons, 0, 0, 0);
+      } else if (!_movedSignificantly && elapsed.inMilliseconds < 250) {
         if (_maxPointersInGesture == 1) {
+          _lastSingleTapUp = now;
           _tapMouseButton(0x01);
         } else if (_maxPointersInGesture == 2) {
+          _lastSingleTapUp = null;
           _tapMouseButton(0x02);
         }
+      } else {
+        _lastSingleTapUp = null;
       }
+
       _pendingDx = 0;
       _pendingDy = 0;
       _pendingWheel = 0;
@@ -112,19 +155,24 @@ class _TrackpadTabState extends State<TrackpadTab> {
     _activePointers.remove(e.pointer);
     if (_activePointers.isEmpty) {
       _flushDeltas();
+      if (_doubleTapDragActive) {
+        _doubleTapDragActive = false;
+        _dragLockNotifier.value = false;
+        widget.transport.sendMouse(_effectiveButtons, 0, 0, 0);
+      }
       _touchingNotifier.value = false;
     }
   }
 
   Future<void> _tapMouseButton(int mask) async {
-    HapticFeedback.lightImpact();
-    await widget.transport.sendMouse(_buttonsMask | mask, 0, 0, 0);
+    _hapticLight();
+    await widget.transport.sendMouse(_effectiveButtons | mask, 0, 0, 0);
     await Future<void>.delayed(const Duration(milliseconds: 16));
-    await widget.transport.sendMouse(_buttonsMask, 0, 0, 0);
+    await widget.transport.sendMouse(_effectiveButtons, 0, 0, 0);
   }
 
   void _setButton(int mask, bool down) {
-    HapticFeedback.selectionClick();
+    _hapticClick();
     setState(() {
       if (down) {
         _buttonsMask |= mask;
@@ -132,60 +180,17 @@ class _TrackpadTabState extends State<TrackpadTab> {
         _buttonsMask &= ~mask;
       }
     });
-    widget.transport.sendMouse(_buttonsMask, 0, 0, 0);
+    widget.transport.sendMouse(_effectiveButtons, 0, 0, 0);
   }
 
   @override
   Widget build(BuildContext context) {
     final isLandscape = MediaQuery.of(context).size.width > 580;
     return Padding(
-      padding: EdgeInsets.all(isLandscape ? 10 : 16),
+      padding: EdgeInsets.all(isLandscape ? 10 : 12),
       child: Column(
         children: [
-          // Sensitivity Control
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            decoration: BoxDecoration(
-              color: PocketPadColors.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: PocketPadColors.outlineVariant),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.speed, size: 18, color: PocketPadColors.onSurfaceVariant),
-                const SizedBox(width: 8),
-                const Text(
-                  'Speed',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: PocketPadColors.onSurfaceVariant,
-                  ),
-                ),
-                Expanded(
-                  child: Slider(
-                    value: _sensitivity,
-                    min: 0.6,
-                    max: 4.0,
-                    divisions: 34,
-                    onChanged: (v) => setState(() => _sensitivity = v),
-                  ),
-                ),
-                Text(
-                  '${_sensitivity.toStringAsFixed(1)}x',
-                  style: const TextStyle(
-                    fontFamily: 'monospace',
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: PocketPadColors.primary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          SizedBox(height: isLandscape ? 8 : 12),
-
-          // Precision Touch Surface with Dot Grid & Zero-Rebuild Live Reticle
+          // Minimalist Full-Height Precision Touch Surface (maximum thumb space)
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {
@@ -200,13 +205,23 @@ class _TrackpadTabState extends State<TrackpadTab> {
                   onPointerCancel: _onPointerCancel,
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(16),
-                    child: Container(
-                      width: double.infinity,
-                      decoration: BoxDecoration(
-                        color: PocketPadColors.surfaceContainerLowest,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: PocketPadColors.outlineVariant),
-                      ),
+                    child: ValueListenableBuilder<bool>(
+                      valueListenable: _dragLockNotifier,
+                      builder: (_, dragLocked, child) {
+                        return Container(
+                          width: double.infinity,
+                          decoration: BoxDecoration(
+                            color: PocketPadColors.surfaceContainerLowest,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: dragLocked
+                                  ? PocketPadColors.primaryContainer
+                                  : PocketPadColors.outlineVariant,
+                            ),
+                          ),
+                          child: child,
+                        );
+                      },
                       child: Stack(
                         children: [
                           Positioned.fill(
@@ -214,7 +229,7 @@ class _TrackpadTabState extends State<TrackpadTab> {
                               child: CustomPaint(painter: _DotGridPainter()),
                             ),
                           ),
-                          // Live Touch Reticle (updates via ValueListenableBuilder, zero setState)
+                          // Live Touch Reticle
                           ValueListenableBuilder<Offset?>(
                             valueListenable: _reticleNotifier,
                             builder: (_, pos, _) {
@@ -229,7 +244,7 @@ class _TrackpadTabState extends State<TrackpadTab> {
                                     valueListenable: _touchingNotifier,
                                     builder: (_, touching, _) {
                                       return Opacity(
-                                        opacity: touching ? 1.0 : 0.6,
+                                        opacity: touching ? 1.0 : 0.55,
                                         child: Container(
                                           width: 40,
                                           height: 40,
@@ -267,12 +282,19 @@ class _TrackpadTabState extends State<TrackpadTab> {
                                 Row(
                                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
-                                    const Text(
-                                      'HID MOUSE',
-                                      style: TextStyle(
-                                        fontFamily: 'monospace',
-                                        fontSize: 12,
-                                        color: PocketPadColors.outline,
+                                    ValueListenableBuilder<bool>(
+                                      valueListenable: _dragLockNotifier,
+                                      builder: (_, dragLocked, _) => Text(
+                                        dragLocked ? 'DRAG SELECT' : 'HID MOUSE',
+                                        style: TextStyle(
+                                          fontFamily: 'monospace',
+                                          fontSize: 12,
+                                          fontWeight:
+                                              dragLocked ? FontWeight.w600 : FontWeight.w400,
+                                          color: dragLocked
+                                              ? PocketPadColors.primary
+                                              : PocketPadColors.outline,
+                                        ),
                                       ),
                                     ),
                                     ValueListenableBuilder<String>(
@@ -294,8 +316,8 @@ class _TrackpadTabState extends State<TrackpadTab> {
                                     spacing: 6,
                                     runSpacing: 6,
                                     children: const [
-                                      _GestureChip('1-finger Move'),
                                       _GestureChip('Tap Left'),
+                                      _GestureChip('2× Tap+Hold Drag'),
                                       _GestureChip('2-tap Right'),
                                       _GestureChip('2-drag Scroll'),
                                     ],
@@ -312,11 +334,11 @@ class _TrackpadTabState extends State<TrackpadTab> {
               },
             ),
           ),
-          SizedBox(height: isLandscape ? 8 : 12),
+          SizedBox(height: isLandscape ? 8 : 10),
 
           // Physical L / M / R Mouse Buttons
           SizedBox(
-            height: isLandscape ? 54 : 68,
+            height: isLandscape ? 52 : 62,
             child: Row(
               children: [
                 Expanded(

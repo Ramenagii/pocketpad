@@ -127,7 +127,9 @@ class VoiceDictationManager(
         isListening = false
         mainHandler.post {
             try {
-                recognizer?.stopListening()
+                // Use cancel() instead of stopListening() so Android does not fire
+                // a late duplicate onResults() after the user turned dictation off.
+                recognizer?.cancel()
             } catch (_: Exception) {
             }
             emit(mapOf("type" to "state", "listening" to false))
