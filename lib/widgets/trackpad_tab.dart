@@ -24,6 +24,7 @@ class _TrackpadTabState extends State<TrackpadTab> {
   int _buttonsMask = 0;
 
   final Map<int, Offset> _activePointers = {};
+  Offset? _downPos;
   bool _movedSignificantly = false;
   int _maxPointersInGesture = 0;
   DateTime? _gestureStart;
@@ -79,6 +80,7 @@ class _TrackpadTabState extends State<TrackpadTab> {
     _touchingNotifier.value = true;
     _reticleNotifier.value = e.localPosition;
     if (_activePointers.length == 1) {
+      _downPos = e.localPosition;
       _movedSignificantly = false;
       _maxPointersInGesture = 1;
       final now = DateTime.now();
@@ -105,7 +107,7 @@ class _TrackpadTabState extends State<TrackpadTab> {
 
     final delta = e.localPosition - prev;
     final dist = delta.distance;
-    if (dist > 1.5) {
+    if (_downPos != null && (e.localPosition - _downPos!).distance > 10.0) {
       _movedSignificantly = true;
     }
 
@@ -280,7 +282,7 @@ class _TrackpadTabState extends State<TrackpadTab> {
                                           child: Container(
                                             width: 6,
                                             height: 6,
-                                            decoration: const BoxDecoration(
+                                            decoration: BoxDecoration(
                                               shape: BoxShape.circle,
                                               color: PocketPadColors.primary,
                                             ),
@@ -320,7 +322,7 @@ class _TrackpadTabState extends State<TrackpadTab> {
                                       valueListenable: _deltaNotifier,
                                       builder: (_, text, _) => Text(
                                         text,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontFamily: 'monospace',
                                           fontSize: 12,
                                           color: PocketPadColors.outline,
@@ -434,7 +436,7 @@ class _GestureChip extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w500,
           color: PocketPadColors.onSurfaceVariant,

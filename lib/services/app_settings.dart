@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 
 enum DominantHand { right, left }
 
+enum UiStyle { pocketpad, apple }
+
 /// Shared reactive app settings + local activity log, persisted to device storage
 /// so all changes and logs survive closing and reopening the app.
 class AppSettings extends ChangeNotifier {
@@ -12,6 +14,7 @@ class AppSettings extends ChangeNotifier {
   static const int _maxLogs = 50;
 
   DominantHand _dominantHand = DominantHand.right;
+  UiStyle _uiStyle = UiStyle.pocketpad;
   double _mouseSensitivity = 2.0;
   bool _hapticsEnabled = true;
   bool _naturalScroll = true;
@@ -22,6 +25,8 @@ class AppSettings extends ChangeNotifier {
 
   DominantHand get dominantHand => _dominantHand;
   bool get isLeftHanded => _dominantHand == DominantHand.left;
+  UiStyle get uiStyle => _uiStyle;
+  bool get isAppleStyle => _uiStyle == UiStyle.apple;
   double get mouseSensitivity => _mouseSensitivity;
   bool get hapticsEnabled => _hapticsEnabled;
   bool get naturalScroll => _naturalScroll;
@@ -41,6 +46,8 @@ class AppSettings extends ChangeNotifier {
       final map = jsonDecode(raw) as Map<String, dynamic>;
       _dominantHand =
           (map['dominantHand'] == 'left') ? DominantHand.left : DominantHand.right;
+      _uiStyle =
+          (map['uiStyle'] == 'apple') ? UiStyle.apple : UiStyle.pocketpad;
       _mouseSensitivity =
           ((map['mouseSensitivity'] as num?)?.toDouble() ?? 2.0).clamp(0.6, 4.0);
       _hapticsEnabled = (map['hapticsEnabled'] as bool?) ?? true;
@@ -63,6 +70,7 @@ class AppSettings extends ChangeNotifier {
     try {
       final payload = jsonEncode({
         'dominantHand': _dominantHand == DominantHand.left ? 'left' : 'right',
+        'uiStyle': _uiStyle == UiStyle.apple ? 'apple' : 'pocketpad',
         'mouseSensitivity': _mouseSensitivity,
         'hapticsEnabled': _hapticsEnabled,
         'naturalScroll': _naturalScroll,
@@ -106,6 +114,12 @@ class AppSettings extends ChangeNotifier {
     if (_dominantHand == hand) return;
     _dominantHand = hand;
     addLog('Handedness set to ${hand == DominantHand.left ? "Left-Handed" : "Right-Handed"}');
+  }
+
+  void setUiStyle(UiStyle style) {
+    if (_uiStyle == style) return;
+    _uiStyle = style;
+    addLog('UI style set to ${style == UiStyle.apple ? "Apple iOS" : "PocketPad"}');
   }
 
   void setMouseSensitivity(double value) {

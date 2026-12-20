@@ -12,12 +12,14 @@ class KeyboardTab extends StatefulWidget {
   final InputTransport transport;
   final VoiceService voiceService;
   final AppSettings settings;
+  final ValueNotifier<int>? focusKeyboardSignal;
 
   const KeyboardTab({
     super.key,
     required this.transport,
     required this.voiceService,
     required this.settings,
+    this.focusKeyboardSignal,
   });
 
   @override
@@ -48,10 +50,19 @@ class _KeyboardTabState extends State<KeyboardTab> {
     _controller = TextEditingController(text: _sentinel);
     _controller.selection = const TextSelection.collapsed(offset: _sentinel.length);
     _voiceSub = widget.voiceService.events.listen(_handleVoiceEvent);
+    widget.focusKeyboardSignal?.addListener(_onFocusKeyboardSignal);
+  }
+
+  void _onFocusKeyboardSignal() {
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focusNode.requestFocus();
+    });
   }
 
   @override
   void dispose() {
+    widget.focusKeyboardSignal?.removeListener(_onFocusKeyboardSignal);
     _voiceSub?.cancel();
     _controller.dispose();
     _focusNode.dispose();
@@ -318,7 +329,7 @@ class _KeyboardTabState extends State<KeyboardTab> {
               children: [
                 Row(
                   children: [
-                    const Expanded(child: SizedBox()),
+                    Expanded(child: SizedBox()),
                     const SizedBox(width: 4),
                     Expanded(
                       child: _PcIconKey(
@@ -327,7 +338,7 @@ class _KeyboardTabState extends State<KeyboardTab> {
                       ),
                     ),
                     const SizedBox(width: 4),
-                    const Expanded(child: SizedBox()),
+                    Expanded(child: SizedBox()),
                   ],
                 ),
                 const SizedBox(height: 4),
@@ -402,7 +413,7 @@ class _KeyboardTabState extends State<KeyboardTab> {
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -491,7 +502,7 @@ class _KeyboardTabState extends State<KeyboardTab> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Row(
+            Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
@@ -527,8 +538,8 @@ class _KeyboardTabState extends State<KeyboardTab> {
                 _resetImeBuffer();
                 _focusNode.requestFocus();
               },
-              style: const TextStyle(fontSize: 14, color: PocketPadColors.onSurface),
-              decoration: const InputDecoration(
+              style: TextStyle(fontSize: 14, color: PocketPadColors.onSurface),
+              decoration: InputDecoration(
                 isDense: true,
                 border: InputBorder.none,
                 contentPadding: EdgeInsets.zero,
@@ -688,7 +699,7 @@ class _TranscriptWell extends StatelessWidget {
         text.isEmpty ? 'Tap Dictate to speak and type live onto your PC.' : text,
         maxLines: 3,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 14,
           color: PocketPadColors.onSurfaceVariant,
         ),

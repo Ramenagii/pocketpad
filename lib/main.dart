@@ -12,22 +12,48 @@ void main() {
   runApp(const PocketPadApp());
 }
 
-class PocketPadApp extends StatelessWidget {
+class PocketPadApp extends StatefulWidget {
   const PocketPadApp({super.key});
 
   @override
+  State<PocketPadApp> createState() => _PocketPadAppState();
+}
+
+class _PocketPadAppState extends State<PocketPadApp> {
+  final AppSettings _settings = AppSettings();
+
+  @override
+  void initState() {
+    super.initState();
+    _settings.load();
+  }
+
+  @override
+  void dispose() {
+    _settings.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'PocketPad',
-      debugShowCheckedModeBanner: false,
-      theme: buildPocketPadTheme(),
-      home: const PocketPadHome(),
+    return ListenableBuilder(
+      listenable: _settings,
+      builder: (_, _) {
+        return MaterialApp(
+          title: 'PocketPad',
+          debugShowCheckedModeBanner: false,
+          theme: buildPocketPadTheme(style: _settings.uiStyle),
+          home: PocketPadHome(settings: _settings),
+        );
+      },
     );
   }
 }
 
 class PocketPadHome extends StatefulWidget {
-  const PocketPadHome({super.key});
+  final AppSettings settings;
+
+  const PocketPadHome({super.key, required this.settings});
 
   @override
   State<PocketPadHome> createState() => _PocketPadHomeState();
@@ -36,7 +62,8 @@ class PocketPadHome extends StatefulWidget {
 class _PocketPadHomeState extends State<PocketPadHome> {
   late final InputTransport _transport;
   late final VoiceService _voiceService;
-  final AppSettings _settings = AppSettings();
+  AppSettings get _settings => widget.settings;
+  final ValueNotifier<int> _focusKeyboardSignal = ValueNotifier<int>(0);
   StreamSubscription<HidStatusEvent>? _sub;
 
   int _tabIndex = 0;
@@ -50,7 +77,6 @@ class _PocketPadHomeState extends State<PocketPadHome> {
     super.initState();
     _transport = createInputTransport();
     _voiceService = VoiceService();
-    _settings.load();
     _sub = _transport.events.listen((ev) {
       if (!mounted) return;
       final prevState = _connectionState;
@@ -91,7 +117,7 @@ class _PocketPadHomeState extends State<PocketPadHome> {
   void dispose() {
     _sub?.cancel();
     _transport.unregister();
-    _settings.dispose();
+    _focusKeyboardSignal.dispose();
     super.dispose();
   }
 
@@ -107,11 +133,11 @@ class _PocketPadHomeState extends State<PocketPadHome> {
               backgroundColor: PocketPadColors.surfaceContainerLow,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(24),
-                side: const BorderSide(color: PocketPadColors.outlineVariant),
+                side: BorderSide(color: PocketPadColors.outlineVariant),
               ),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 380),
-                child: Padding(
+                constraints: const BoxConstraints(maxWidth: 400),
+                child: SingleChildScrollView(
                   padding: const EdgeInsets.all(16),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -119,7 +145,7 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                     children: [
                       Row(
                         children: [
-                          const Expanded(
+                          Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -141,7 +167,7 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                           ),
                           IconButton(
                             onPressed: () => Navigator.pop(ctx),
-                            icon: const Icon(Icons.close, size: 20, color: PocketPadColors.outline),
+                            icon: Icon(Icons.close, size: 20, color: PocketPadColors.outline),
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints(),
                           ),
@@ -149,8 +175,39 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                       ),
                       const SizedBox(height: 16),
 
+                      // UI Style Selector (PocketPad vs Apple iOS)
+                      Text(
+                        'UI Style',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: PocketPadColors.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _HandOption(
+                              label: 'PocketPad',
+                              selected: !_settings.isAppleStyle,
+                              onTap: () => _settings.setUiStyle(UiStyle.pocketpad),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _HandOption(
+                              label: 'Apple iOS',
+                              selected: _settings.isAppleStyle,
+                              onTap: () => _settings.setUiStyle(UiStyle.apple),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+
                       // Dominant Hand Selector
-                      const Text(
+                      Text(
                         'Dominant Hand',
                         style: TextStyle(
                           fontSize: 12,
@@ -184,7 +241,7 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text(
+                          Text(
                             'Trackpad Speed',
                             style: TextStyle(
                               fontSize: 12,
@@ -194,7 +251,7 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                           ),
                           Text(
                             '${_settings.mouseSensitivity.toStringAsFixed(1)}x',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: 'monospace',
                               fontSize: 12,
                               color: PocketPadColors.primary,
@@ -213,7 +270,7 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                       // Natural Scroll toggle
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: const Text(
+                        title: Text(
                           'Natural Scroll (Mobile)',
                           style: TextStyle(
                             fontSize: 14,
@@ -229,7 +286,7 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                       // Mic Noise Cancellation toggle
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: const Text(
+                        title: Text(
                           'Mic Noise Cancellation',
                           style: TextStyle(
                             fontSize: 14,
@@ -245,7 +302,7 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                       // Haptics toggle
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: const Text(
+                        title: Text(
                           'Haptic Feedback',
                           style: TextStyle(
                             fontSize: 14,
@@ -263,7 +320,7 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text(
+                          Text(
                             'Local Activity Log (Auto-Saved)',
                             style: TextStyle(
                               fontSize: 12,
@@ -279,7 +336,7 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                                 minimumSize: Size.zero,
                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                               ),
-                              child: const Text(
+                              child: Text(
                                 'Clear',
                                 style: TextStyle(fontSize: 11, color: PocketPadColors.outline),
                               ),
@@ -296,7 +353,7 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                           border: Border.all(color: PocketPadColors.outlineVariant),
                         ),
                         child: _settings.logs.isEmpty
-                            ? const Center(
+                            ? Center(
                                 child: Text(
                                   'No events logged yet.',
                                   style: TextStyle(
@@ -310,7 +367,7 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                                 itemCount: _settings.logs.length,
                                 itemBuilder: (_, i) => Text(
                                   _settings.logs[i],
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontFamily: 'monospace',
                                     fontSize: 11,
                                     color: PocketPadColors.onSurfaceVariant,
@@ -326,12 +383,12 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                           style: OutlinedButton.styleFrom(
                             backgroundColor: PocketPadColors.surfaceContainerHigh,
                             foregroundColor: PocketPadColors.onSurface,
-                            side: const BorderSide(color: PocketPadColors.outlineVariant),
+                            side: BorderSide(color: PocketPadColors.outlineVariant),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-                          child: const Text('Done'),
+                          child: Text('Done'),
                         ),
                       ),
                     ],
@@ -371,7 +428,7 @@ class _PocketPadHomeState extends State<PocketPadHome> {
           backgroundColor: PocketPadColors.surfaceContainerLow,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(24),
-            side: const BorderSide(color: PocketPadColors.outlineVariant),
+            side: BorderSide(color: PocketPadColors.outlineVariant),
           ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 380),
@@ -384,7 +441,7 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -406,7 +463,7 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                       ),
                       IconButton(
                         onPressed: () => Navigator.pop(ctx),
-                        icon: const Icon(Icons.close, size: 20, color: PocketPadColors.outline),
+                        icon: Icon(Icons.close, size: 20, color: PocketPadColors.outline),
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(),
                       ),
@@ -425,7 +482,7 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(color: PocketPadColors.outlineVariant),
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Icon(Icons.bluetooth_searching, size: 18, color: PocketPadColors.secondary),
@@ -445,7 +502,7 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                   ),
                   const SizedBox(height: 12),
                   if (hosts.isEmpty)
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.symmetric(vertical: 12),
                       child: Text(
                         'No paired PCs found. Tap "Make Phone Discoverable" above, then pair from Windows Bluetooth settings.',
@@ -499,7 +556,7 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                                         children: [
                                           Text(
                                             h.name,
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontSize: 14,
                                               fontWeight: FontWeight.w600,
                                               color: PocketPadColors.onSurface,
@@ -507,7 +564,7 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                                           ),
                                           Text(
                                             h.address,
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontFamily: 'monospace',
                                               fontSize: 12,
                                               color: PocketPadColors.outline,
@@ -517,7 +574,7 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                                       ),
                                     ),
                                     if (isThisConnected)
-                                      const Text(
+                                      Text(
                                         'Connected',
                                         style: TextStyle(
                                           fontSize: 12,
@@ -526,7 +583,7 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                                         ),
                                       )
                                     else
-                                      const Icon(
+                                      Icon(
                                         Icons.chevron_right,
                                         size: 20,
                                         color: PocketPadColors.outline,
@@ -540,7 +597,7 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                       ),
                     ),
                   const SizedBox(height: 12),
-                  const Text(
+                  Text(
                     'Keep PocketPad open while pairing from Windows Bluetooth settings so the composite HID profile is discovered.',
                     style: TextStyle(fontSize: 12, color: PocketPadColors.outline),
                   ),
@@ -554,7 +611,7 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                             await _transport.disconnect();
                             if (ctx.mounted) Navigator.pop(ctx);
                           },
-                          child: const Text(
+                          child: Text(
                             'Disconnect',
                             style: TextStyle(
                               fontSize: 14,
@@ -570,12 +627,12 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                         style: OutlinedButton.styleFrom(
                           backgroundColor: PocketPadColors.surfaceContainerHigh,
                           foregroundColor: PocketPadColors.onSurface,
-                          side: const BorderSide(color: PocketPadColors.outlineVariant),
+                          side: BorderSide(color: PocketPadColors.outlineVariant),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),
                         ),
-                        child: const Text('Close'),
+                        child: Text('Close'),
                       ),
                     ],
                   ),
@@ -659,7 +716,7 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                 const SizedBox(width: 8),
                 Text(
                   statusLabel,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
                     color: PocketPadColors.onSurface,
@@ -680,7 +737,7 @@ class _PocketPadHomeState extends State<PocketPadHome> {
               color: PocketPadColors.surfaceContainerHigh,
               border: Border.all(color: PocketPadColors.outlineVariant),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.tune,
               size: 16,
               color: PocketPadColors.onSurfaceVariant,
@@ -737,7 +794,7 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                 Container(
                   height: isLandscape ? 48 : 56,
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     color: PocketPadColors.surface,
                     border: Border(
                       bottom: BorderSide(color: PocketPadColors.outlineVariant),
@@ -769,12 +826,16 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                       TrackpadTab(
                         transport: _transport,
                         settings: _settings,
-                        onTripleTapKeyboard: () => setState(() => _tabIndex = 1),
+                        onTripleTapKeyboard: () {
+                          setState(() => _tabIndex = 1);
+                          _focusKeyboardSignal.value++;
+                        },
                       ),
                       KeyboardTab(
                         transport: _transport,
                         voiceService: _voiceService,
                         settings: _settings,
+                        focusKeyboardSignal: _focusKeyboardSignal,
                       ),
                       ControllerTab(transport: _transport),
                     ],
@@ -785,7 +846,7 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                   Container(
                     height: 64,
                     padding: const EdgeInsets.symmetric(horizontal: 16),
-                    decoration: const BoxDecoration(
+                    decoration: BoxDecoration(
                       color: PocketPadColors.surfaceContainerLowest,
                       border: Border(
                         top: BorderSide(color: PocketPadColors.outlineVariant),

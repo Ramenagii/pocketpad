@@ -185,7 +185,7 @@ class _ControllerTabState extends State<ControllerTab> {
             ),
           ),
 
-          const Text(
+          Text(
             'HID GAMEPAD • HAPTICS ON',
             style: TextStyle(
               fontFamily: 'monospace',
@@ -439,7 +439,7 @@ class _FaceButtons extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           'ACTION',
           style: TextStyle(fontFamily: 'monospace', fontSize: 11, color: PocketPadColors.outline),
         ),
@@ -540,7 +540,7 @@ class _Dpad extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           '8-WAY HAT',
           style: TextStyle(fontFamily: 'monospace', fontSize: 11, color: PocketPadColors.outline),
         ),
@@ -649,7 +649,7 @@ class _AnalogStickState extends State<_AnalogStick> {
           valueListenable: widget.readoutNotifier,
           builder: (_, text, _) => Text(
             text,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'monospace',
               fontSize: 11,
               color: PocketPadColors.outline,

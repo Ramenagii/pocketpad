@@ -1,41 +1,47 @@
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
+import '../services/app_settings.dart';
 
-/// Exact color tokens from the PocketPad Stitch UI/UX Redesign.
+/// Dynamic color tokens supporting both PocketPad (Warm Amber/Charcoal)
+/// and Apple iOS (Pure Black + System Blue) styles.
 class PocketPadColors {
-  static const primary = Color(0xFFFFC174);
-  static const onPrimary = Color(0xFF472A00);
-  static const primaryContainer = Color(0xFFF59E0B);
-  static const onPrimaryContainer = Color(0xFF3B2200);
+  static bool _apple = false;
+  static void setAppleStyle(bool apple) => _apple = apple;
 
-  static const secondary = Color(0xFF7BD0FF);
-  static const onSecondary = Color(0xFF00354A);
-  static const secondaryContainer = Color(0xFF00A6E0);
-  static const onSecondaryContainer = Color(0xFF002433);
+  static Color get primary => _apple ? const Color(0xFF64D2FF) : const Color(0xFFFFC174);
+  static Color get onPrimary => _apple ? const Color(0xFF002033) : const Color(0xFF472A00);
+  static Color get primaryContainer => _apple ? const Color(0xFF0A84FF) : const Color(0xFFF59E0B);
+  static Color get onPrimaryContainer => _apple ? const Color(0xFFFFFFFF) : const Color(0xFF3B2200);
 
-  static const connected = Color(0xFF34D399);
-  static const onConnected = Color(0xFF003824);
+  static Color get secondary => _apple ? const Color(0xFF5E5CE6) : const Color(0xFF7BD0FF);
+  static Color get onSecondary => _apple ? const Color(0xFFFFFFFF) : const Color(0xFF00354A);
+  static Color get secondaryContainer => _apple ? const Color(0xFF5E5CE6) : const Color(0xFF00A6E0);
+  static Color get onSecondaryContainer => _apple ? const Color(0xFFFFFFFF) : const Color(0xFF002433);
 
-  static const error = Color(0xFFFFB4AB);
-  static const onError = Color(0xFF690005);
-  static const errorContainer = Color(0xFF93000A);
-  static const onErrorContainer = Color(0xFFFFDAD6);
+  static Color get connected => _apple ? const Color(0xFF30D158) : const Color(0xFF34D399);
+  static Color get onConnected => const Color(0xFF003824);
 
-  static const surface = Color(0xFF141312);
-  static const surfaceContainerLowest = Color(0xFF0F0E0D);
-  static const surfaceContainerLow = Color(0xFF1D1B1A);
-  static const surfaceContainer = Color(0xFF211F1E);
-  static const surfaceContainerHigh = Color(0xFF2B2A28);
-  static const surfaceContainerHighest = Color(0xFF363433);
+  static Color get error => _apple ? const Color(0xFFFF453A) : const Color(0xFFFFB4AB);
+  static Color get onError => _apple ? const Color(0xFFFFFFFF) : const Color(0xFF690005);
+  static Color get errorContainer => _apple ? const Color(0xFF5C1111) : const Color(0xFF93000A);
+  static Color get onErrorContainer => const Color(0xFFFFDAD6);
 
-  static const onSurface = Color(0xFFE6E1DF);
-  static const onSurfaceVariant = Color(0xFFD8C3AD);
-  static const outline = Color(0xFFA08E7A);
-  static const outlineVariant = Color(0xFF534434);
+  static Color get surface => _apple ? const Color(0xFF000000) : const Color(0xFF141312);
+  static Color get surfaceContainerLowest => _apple ? const Color(0xFF0A0A0C) : const Color(0xFF0F0E0D);
+  static Color get surfaceContainerLow => _apple ? const Color(0xFF1C1C1E) : const Color(0xFF1D1B1A);
+  static Color get surfaceContainer => _apple ? const Color(0xFF242426) : const Color(0xFF211F1E);
+  static Color get surfaceContainerHigh => _apple ? const Color(0xFF2C2C2E) : const Color(0xFF2B2A28);
+  static Color get surfaceContainerHighest => _apple ? const Color(0xFF3A3A3C) : const Color(0xFF363433);
+
+  static Color get onSurface => _apple ? const Color(0xFFF5F5F7) : const Color(0xFFE6E1DF);
+  static Color get onSurfaceVariant => _apple ? const Color(0xFFAEAEB2) : const Color(0xFFD8C3AD);
+  static Color get outline => _apple ? const Color(0xFF8E8E93) : const Color(0xFFA08E7A);
+  static Color get outlineVariant => _apple ? const Color(0xFF38383A) : const Color(0xFF534434);
 }
 
-ThemeData buildPocketPadTheme() {
-  const colorScheme = ColorScheme.dark(
+ThemeData buildPocketPadTheme({UiStyle style = UiStyle.pocketpad}) {
+  PocketPadColors.setAppleStyle(style == UiStyle.apple);
+  final colorScheme = ColorScheme.dark(
     primary: PocketPadColors.primary,
     onPrimary: PocketPadColors.onPrimary,
     primaryContainer: PocketPadColors.primaryContainer,
