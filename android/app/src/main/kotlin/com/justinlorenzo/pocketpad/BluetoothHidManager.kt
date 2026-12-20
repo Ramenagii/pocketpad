@@ -5,7 +5,6 @@ import android.app.Activity
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothHidDevice
-import android.bluetooth.BluetoothHidDeviceAppQosSettings
 import android.bluetooth.BluetoothHidDeviceAppSdpSettings
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
@@ -14,9 +13,11 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Manages BluetoothHidDevice registration, host connection, and HID report transmission.
+ * Low-latency BluetoothHidDevice manager with lock-free latest-state coalescing
+ * and pre-allocated report buffers so Bluetooth never builds a stale queue.
  */
 @SuppressLint("MissingPermission")
 class BluetoothHidManager(
@@ -24,14 +25,40 @@ class BluetoothHidManager(
     private val onEvent: (Map<String, Any?>) -> Unit
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val executor = Executors.newSingleThreadExecutor()
+    private val executor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "PocketPad-HID").apply { priority = Thread.MAX_PRIORITY }
+    }
     private val bluetoothManager =
         context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
     private val bluetoothAdapter: BluetoothAdapter? = bluetoothManager?.adapter
 
-    private var hidDevice: BluetoothHidDevice? = null
-    private var connectedHost: BluetoothDevice? = null
-    private var isRegistered = false
+    @Volatile private var hidDevice: BluetoothHidDevice? = null
+    @Volatile private var connectedHost: BluetoothDevice? = null
+    @Volatile private var isRegistered = false
+
+    // Pre-allocated report buffers (only accessed on executor thread)
+    private val kbPayload = ByteArray(8)
+    private val mousePayload = ByteArray(4)
+    private val gamepadPayload = ByteArray(7)
+
+    // Mouse coalescing state
+    private val mouseLock = Any()
+    private var pendingDx = 0
+    private var pendingDy = 0
+    private var pendingWheel = 0
+    private var latestMouseButtons = 0
+    private var mouseButtonsDirty = false
+    private val mouseFlushScheduled = AtomicBoolean(false)
+
+    // Gamepad coalescing state
+    private val gamepadLock = Any()
+    private var gpButtons = 0
+    private var gpHat = 8
+    private var gpLx = 0
+    private var gpLy = 0
+    private var gpRx = 0
+    private var gpRy = 0
+    private val gamepadFlushScheduled = AtomicBoolean(false)
 
     private fun emit(event: Map<String, Any?>) {
         mainHandler.post { onEvent(event) }
@@ -128,7 +155,7 @@ class BluetoothHidManager(
                 BluetoothHidDevice.SUBCLASS1_COMBO,
                 HidDescriptors.COMPOSITE_DESCRIPTOR
             )
-            // Pass null QoS so the Bluetooth stack uses full native HID bandwidth without throttling.
+            // Null QoS lets the Bluetooth stack use full native HID bandwidth without throttling.
             val ok = deviceProxy.registerApp(sdp, null, null, executor, hidCallback)
             if (!ok) {
                 emit(mapOf("type" to "error", "message" to "registerApp returned false"))
@@ -201,15 +228,14 @@ class BluetoothHidManager(
     fun sendKeyboard(modifier: Int, keys: List<Int>): Boolean {
         val host = connectedHost ?: return false
         val proxy = hidDevice ?: return false
-        val payload = ByteArray(8)
-        payload[0] = (modifier and 0xFF).toByte()
-        payload[1] = 0x00
-        for (i in 0 until minOf(6, keys.size)) {
-            payload[2 + i] = (keys[i] and 0xFF).toByte()
-        }
         executor.execute {
+            kbPayload.fill(0)
+            kbPayload[0] = (modifier and 0xFF).toByte()
+            for (i in 0 until minOf(6, keys.size)) {
+                kbPayload[2 + i] = (keys[i] and 0xFF).toByte()
+            }
             try {
-                proxy.sendReport(host, HidDescriptors.REPORT_ID_KEYBOARD, payload)
+                proxy.sendReport(host, HidDescriptors.REPORT_ID_KEYBOARD, kbPayload)
             } catch (_: Exception) {
             }
         }
@@ -217,41 +243,109 @@ class BluetoothHidManager(
     }
 
     fun sendMouse(buttons: Int, dx: Int, dy: Int, wheel: Int): Boolean {
-        val host = connectedHost ?: return false
-        val proxy = hidDevice ?: return false
-        val payload = byteArrayOf(
-            (buttons and 0x07).toByte(),
-            dx.coerceIn(-127, 127).toByte(),
-            dy.coerceIn(-127, 127).toByte(),
-            wheel.coerceIn(-127, 127).toByte()
-        )
-        executor.execute {
-            try {
-                proxy.sendReport(host, HidDescriptors.REPORT_ID_MOUSE, payload)
-            } catch (_: Exception) {
+        if (connectedHost == null || hidDevice == null) return false
+        synchronized(mouseLock) {
+            if (buttons != latestMouseButtons) {
+                latestMouseButtons = buttons
+                mouseButtonsDirty = true
             }
+            pendingDx += dx
+            pendingDy += dy
+            pendingWheel += wheel
+        }
+        if (mouseFlushScheduled.compareAndSet(false, true)) {
+            executor.execute(flushMouseRunnable)
         }
         return true
     }
 
-    fun sendGamepad(buttons: Int, hat: Int, lx: Int, ly: Int, rx: Int, ry: Int): Boolean {
-        val host = connectedHost ?: return false
-        val proxy = hidDevice ?: return false
-        val payload = byteArrayOf(
-            (buttons and 0xFF).toByte(),
-            ((buttons shr 8) and 0xFF).toByte(),
-            (hat and 0x0F).toByte(),
-            lx.coerceIn(-127, 127).toByte(),
-            ly.coerceIn(-127, 127).toByte(),
-            rx.coerceIn(-127, 127).toByte(),
-            ry.coerceIn(-127, 127).toByte()
-        )
-        executor.execute {
+    private val flushMouseRunnable = object : Runnable {
+        override fun run() {
+            val host = connectedHost
+            val proxy = hidDevice
+            if (host == null || proxy == null) {
+                mouseFlushScheduled.set(false)
+                return
+            }
+            var buttons: Int
+            var dx: Int
+            var dy: Int
+            var wheel: Int
+            var hasMore: Boolean
+
+            synchronized(mouseLock) {
+                buttons = latestMouseButtons
+                dx = pendingDx.coerceIn(-127, 127)
+                dy = pendingDy.coerceIn(-127, 127)
+                wheel = pendingWheel.coerceIn(-127, 127)
+                pendingDx -= dx
+                pendingDy -= dy
+                pendingWheel -= wheel
+                val dirty = mouseButtonsDirty
+                mouseButtonsDirty = false
+                hasMore = pendingDx != 0 || pendingDy != 0 || pendingWheel != 0
+                if (!dirty && dx == 0 && dy == 0 && wheel == 0) {
+                    mouseFlushScheduled.set(false)
+                    return
+                }
+            }
+
+            mousePayload[0] = (buttons and 0x07).toByte()
+            mousePayload[1] = dx.toByte()
+            mousePayload[2] = dy.toByte()
+            mousePayload[3] = wheel.toByte()
             try {
-                proxy.sendReport(host, HidDescriptors.REPORT_ID_GAMEPAD, payload)
+                proxy.sendReport(host, HidDescriptors.REPORT_ID_MOUSE, mousePayload)
             } catch (_: Exception) {
             }
+
+            if (hasMore) {
+                executor.execute(this)
+            } else {
+                mouseFlushScheduled.set(false)
+                // Re-check in case new input arrived right before clearing flag
+                val needsRetry = synchronized(mouseLock) {
+                    mouseButtonsDirty || pendingDx != 0 || pendingDy != 0 || pendingWheel != 0
+                }
+                if (needsRetry && mouseFlushScheduled.compareAndSet(false, true)) {
+                    executor.execute(this)
+                }
+            }
+        }
+    }
+
+    fun sendGamepad(buttons: Int, hat: Int, lx: Int, ly: Int, rx: Int, ry: Int): Boolean {
+        if (connectedHost == null || hidDevice == null) return false
+        synchronized(gamepadLock) {
+            gpButtons = buttons
+            gpHat = hat
+            gpLx = lx
+            gpLy = ly
+            gpRx = rx
+            gpRy = ry
+        }
+        if (gamepadFlushScheduled.compareAndSet(false, true)) {
+            executor.execute(flushGamepadRunnable)
         }
         return true
+    }
+
+    private val flushGamepadRunnable = Runnable {
+        gamepadFlushScheduled.set(false)
+        val host = connectedHost ?: return@Runnable
+        val proxy = hidDevice ?: return@Runnable
+        synchronized(gamepadLock) {
+            gamepadPayload[0] = (gpButtons and 0xFF).toByte()
+            gamepadPayload[1] = ((gpButtons shr 8) and 0xFF).toByte()
+            gamepadPayload[2] = (gpHat and 0x0F).toByte()
+            gamepadPayload[3] = gpLx.coerceIn(-127, 127).toByte()
+            gamepadPayload[4] = gpLy.coerceIn(-127, 127).toByte()
+            gamepadPayload[5] = gpRx.coerceIn(-127, 127).toByte()
+            gamepadPayload[6] = gpRy.coerceIn(-127, 127).toByte()
+        }
+        try {
+            proxy.sendReport(host, HidDescriptors.REPORT_ID_GAMEPAD, gamepadPayload)
+        } catch (_: Exception) {
+        }
     }
 }

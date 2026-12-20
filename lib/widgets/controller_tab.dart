@@ -24,8 +24,13 @@ class _ControllerTabState extends State<ControllerTab> {
   int _ry = 0;
   bool _landscapeLocked = false;
 
+  final ValueNotifier<String> _leftReadout = ValueNotifier<String>('LX: 0  LY: 0');
+  final ValueNotifier<String> _rightReadout = ValueNotifier<String>('RX: 0  RY: 0');
+
   @override
   void dispose() {
+    _leftReadout.dispose();
+    _rightReadout.dispose();
     if (_landscapeLocked) {
       SystemChrome.setPreferredOrientations(DeviceOrientation.values);
     }
@@ -185,24 +190,22 @@ class _ControllerTabState extends State<ControllerTab> {
       children: [
         _AnalogStick(
           label: 'L',
-          readout: 'LX: $_lx  LY: $_ly',
+          readoutNotifier: _leftReadout,
           onChanged: (x, y) {
-            setState(() {
-              _lx = x;
-              _ly = y;
-            });
+            _lx = x;
+            _ly = y;
+            _leftReadout.value = 'LX: $x  LY: $y';
             _send();
           },
         ),
         _Dpad(currentHat: _hat, onHat: _setHat),
         _AnalogStick(
           label: 'R',
-          readout: 'RX: $_rx  RY: $_ry',
+          readoutNotifier: _rightReadout,
           onChanged: (x, y) {
-            setState(() {
-              _rx = x;
-              _ry = y;
-            });
+            _rx = x;
+            _ry = y;
+            _rightReadout.value = 'RX: $x  RY: $y';
             _send();
           },
         ),
@@ -220,12 +223,11 @@ class _ControllerTabState extends State<ControllerTab> {
           children: [
             _AnalogStick(
               label: 'L',
-              readout: 'LX: $_lx  LY: $_ly',
+              readoutNotifier: _leftReadout,
               onChanged: (x, y) {
-                setState(() {
-                  _lx = x;
-                  _ly = y;
-                });
+                _lx = x;
+                _ly = y;
+                _leftReadout.value = 'LX: $x  LY: $y';
                 _send();
               },
             ),
@@ -238,12 +240,11 @@ class _ControllerTabState extends State<ControllerTab> {
             _Dpad(currentHat: _hat, onHat: _setHat),
             _AnalogStick(
               label: 'R',
-              readout: 'RX: $_rx  RY: $_ry',
+              readoutNotifier: _rightReadout,
               onChanged: (x, y) {
-                setState(() {
-                  _rx = x;
-                  _ry = y;
-                });
+                _rx = x;
+                _ry = y;
+                _rightReadout.value = 'RX: $x  RY: $y';
                 _send();
               },
             ),
@@ -545,12 +546,12 @@ class _Dpad extends StatelessWidget {
 
 class _AnalogStick extends StatefulWidget {
   final String label;
-  final String readout;
+  final ValueNotifier<String> readoutNotifier;
   final void Function(int x, int y) onChanged;
 
   const _AnalogStick({
     required this.label,
-    required this.readout,
+    required this.readoutNotifier,
     required this.onChanged,
   });
 
@@ -610,12 +611,15 @@ class _AnalogStickState extends State<_AnalogStick> {
           ),
         ),
         const SizedBox(height: 6),
-        Text(
-          widget.readout,
-          style: const TextStyle(
-            fontFamily: 'monospace',
-            fontSize: 11,
-            color: PocketPadColors.outline,
+        ValueListenableBuilder<String>(
+          valueListenable: widget.readoutNotifier,
+          builder: (_, text, _) => Text(
+            text,
+            style: const TextStyle(
+              fontFamily: 'monospace',
+              fontSize: 11,
+              color: PocketPadColors.outline,
+            ),
           ),
         ),
       ],

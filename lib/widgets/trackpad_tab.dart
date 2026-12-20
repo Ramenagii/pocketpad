@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../services/input_transport.dart';
@@ -25,7 +24,6 @@ class _TrackpadTabState extends State<TrackpadTab> {
   double _pendingDx = 0;
   double _pendingDy = 0;
   double _pendingWheel = 0;
-  Timer? _flushTimer;
 
   final ValueNotifier<Offset?> _reticleNotifier = ValueNotifier<Offset?>(null);
   final ValueNotifier<bool> _touchingNotifier = ValueNotifier<bool>(false);
@@ -33,21 +31,10 @@ class _TrackpadTabState extends State<TrackpadTab> {
 
   @override
   void dispose() {
-    _flushTimer?.cancel();
     _reticleNotifier.dispose();
     _touchingNotifier.dispose();
     _deltaNotifier.dispose();
     super.dispose();
-  }
-
-  void _startFlushLoop() {
-    _flushTimer ??= Timer.periodic(const Duration(milliseconds: 16), (_) => _flushDeltas());
-  }
-
-  void _stopFlushLoop() {
-    _flushDeltas();
-    _flushTimer?.cancel();
-    _flushTimer = null;
   }
 
   void _flushDeltas() {
@@ -67,7 +54,6 @@ class _TrackpadTabState extends State<TrackpadTab> {
     _activePointers[e.pointer] = e.localPosition;
     _touchingNotifier.value = true;
     _reticleNotifier.value = e.localPosition;
-    _startFlushLoop();
     if (_activePointers.length == 1) {
       _movedSignificantly = false;
       _maxPointersInGesture = 1;
@@ -83,23 +69,28 @@ class _TrackpadTabState extends State<TrackpadTab> {
     if (prev == null) return;
 
     final delta = e.localPosition - prev;
-    if (delta.distance > 1.5) {
+    final dist = delta.distance;
+    if (dist > 1.5) {
       _movedSignificantly = true;
     }
 
     if (_activePointers.length == 1) {
-      _pendingDx += delta.dx * _sensitivity;
-      _pendingDy += delta.dy * _sensitivity;
+      // Dynamic pointer acceleration: precise when slow, effortless across screen when fast.
+      final accel = 1.0 + (dist / 18.0).clamp(0.0, 1.4);
+      _pendingDx += delta.dx * _sensitivity * accel;
+      _pendingDy += delta.dy * _sensitivity * accel;
       _reticleNotifier.value = e.localPosition;
+      _flushDeltas();
     } else if (_activePointers.length == 2) {
       _pendingWheel += (-delta.dy / 12.0);
+      _flushDeltas();
     }
   }
 
   void _onPointerUp(PointerUpEvent e) {
     _activePointers.remove(e.pointer);
     if (_activePointers.isEmpty) {
-      _stopFlushLoop();
+      _flushDeltas();
       final elapsed = _gestureStart == null
           ? const Duration(seconds: 1)
           : DateTime.now().difference(_gestureStart!);
@@ -120,7 +111,7 @@ class _TrackpadTabState extends State<TrackpadTab> {
   void _onPointerCancel(PointerCancelEvent e) {
     _activePointers.remove(e.pointer);
     if (_activePointers.isEmpty) {
-      _stopFlushLoop();
+      _flushDeltas();
       _touchingNotifier.value = false;
     }
   }
