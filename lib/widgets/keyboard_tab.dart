@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import '../services/app_settings.dart';
 import '../services/hid_keymap.dart';
 import '../services/input_transport.dart';
 import '../services/voice_service.dart';
@@ -10,11 +11,13 @@ import '../theme/pocketpad_theme.dart';
 class KeyboardTab extends StatefulWidget {
   final InputTransport transport;
   final VoiceService voiceService;
+  final AppSettings settings;
 
   const KeyboardTab({
     super.key,
     required this.transport,
     required this.voiceService,
+    required this.settings,
   });
 
   @override
@@ -128,7 +131,10 @@ class _KeyboardTabState extends State<KeyboardTab> {
     _voiceSessionId++;
     _lastVoicePartial = '';
     _acceptingVoiceText = true;
-    final ok = await widget.voiceService.start(continuous: true);
+    final ok = await widget.voiceService.start(
+      continuous: true,
+      noiseCancellation: widget.settings.noiseCancellation,
+    );
     if (mounted) {
       setState(() => _listening = ok);
       if (!ok) _acceptingVoiceText = false;

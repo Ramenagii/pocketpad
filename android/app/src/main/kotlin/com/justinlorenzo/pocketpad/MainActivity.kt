@@ -114,7 +114,8 @@ class MainActivity : FlutterActivity() {
                     "isAvailable" -> result.success(voiceManager.isAvailable())
                     "start" -> {
                         val continuous = call.argument<Boolean>("continuous") ?: true
-                        result.success(voiceManager.start(continuous))
+                        val noiseCancellation = call.argument<Boolean>("noiseCancellation") ?: true
+                        result.success(voiceManager.start(continuous, noiseCancellation))
                     }
                     "stop" -> {
                         voiceManager.stop()

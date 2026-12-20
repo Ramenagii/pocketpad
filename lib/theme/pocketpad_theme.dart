@@ -1,3 +1,4 @@
+import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Exact color tokens from the PocketPad Stitch UI/UX Redesign.
@@ -59,10 +60,25 @@ ThemeData buildPocketPadTheme() {
     surfaceContainerHighest: PocketPadColors.surfaceContainerHighest,
   );
 
+  final interFamily = GoogleFonts.inter().fontFamily;
+  final baseText = ThemeData.dark().textTheme.apply(
+        fontFamily: interFamily,
+        bodyColor: PocketPadColors.onSurface,
+        displayColor: PocketPadColors.onSurface,
+      );
+
   return ThemeData(
     useMaterial3: true,
     brightness: Brightness.dark,
     colorScheme: colorScheme,
+    fontFamily: interFamily,
+    textTheme: baseText.copyWith(
+      titleLarge: baseText.titleLarge?.copyWith(letterSpacing: -0.4, fontWeight: FontWeight.w600),
+      titleMedium: baseText.titleMedium?.copyWith(letterSpacing: -0.25, fontWeight: FontWeight.w600),
+      bodyLarge: baseText.bodyLarge?.copyWith(letterSpacing: -0.15),
+      bodyMedium: baseText.bodyMedium?.copyWith(letterSpacing: -0.1),
+      labelLarge: baseText.labelLarge?.copyWith(letterSpacing: -0.1, fontWeight: FontWeight.w600),
+    ),
     scaffoldBackgroundColor: PocketPadColors.surface,
     canvasColor: PocketPadColors.surface,
     sliderTheme: SliderThemeData(

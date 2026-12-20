@@ -46,9 +46,13 @@ class VoiceService {
     return (await _method.invokeMethod<bool>('isAvailable')) ?? false;
   }
 
-  Future<bool> start({bool continuous = true}) async {
+  Future<bool> start({bool continuous = true, bool noiseCancellation = true}) async {
     if (!Platform.isAndroid) return false;
-    return (await _method.invokeMethod<bool>('start', {'continuous': continuous})) ?? false;
+    return (await _method.invokeMethod<bool>('start', {
+          'continuous': continuous,
+          'noiseCancellation': noiseCancellation,
+        })) ??
+        false;
   }
 
   Future<void> stop() async {

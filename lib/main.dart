@@ -214,6 +214,22 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                         onChanged: _settings.setNaturalScroll,
                       ),
 
+                      // Mic Noise Cancellation toggle
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text(
+                          'Mic Noise Cancellation',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: PocketPadColors.onSurface,
+                          ),
+                        ),
+                        value: _settings.noiseCancellation,
+                        activeThumbColor: PocketPadColors.primaryContainer,
+                        onChanged: _settings.setNoiseCancellation,
+                      ),
+
                       // Haptics toggle
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
@@ -682,7 +698,11 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                         settings: _settings,
                         onTripleTapKeyboard: () => setState(() => _tabIndex = 1),
                       ),
-                      KeyboardTab(transport: _transport, voiceService: _voiceService),
+                      KeyboardTab(
+                        transport: _transport,
+                        voiceService: _voiceService,
+                        settings: _settings,
+                      ),
                       ControllerTab(transport: _transport),
                     ],
                   ),

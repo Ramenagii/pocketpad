@@ -2,6 +2,7 @@ package com.justinlorenzo.pocketpad
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -19,9 +20,12 @@ class VoiceDictationManager(
     private val onEvent: (Map<String, Any?>) -> Unit
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private var recognizer: SpeechRecognizer? = null
     private var isListening = false
     private var continuousMode = false
+    private var noiseCancellationEnabled = true
+    private var previousAudioMode: Int? = null
 
     private fun emit(event: Map<String, Any?>) {
         mainHandler.post { onEvent(event) }
@@ -36,6 +40,27 @@ class VoiceDictationManager(
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            if (noiseCancellationEnabled) {
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
+            }
+        }
+    }
+
+    private fun applyAudioNoiseSuppression(enable: Boolean) {
+        val am = audioManager ?: return
+        try {
+            if (enable) {
+                if (previousAudioMode == null) {
+                    previousAudioMode = am.mode
+                }
+                // MODE_IN_COMMUNICATION engages hardware voice-DSP noise suppression on Android.
+                am.mode = AudioManager.MODE_IN_COMMUNICATION
+            } else {
+                previousAudioMode?.let { am.mode = it }
+                previousAudioMode = null
+            }
+        } catch (_: Exception) {
         }
     }
 
@@ -111,13 +136,17 @@ class VoiceDictationManager(
 
     fun isAvailable(): Boolean = SpeechRecognizer.isRecognitionAvailable(context)
 
-    fun start(continuous: Boolean = true): Boolean {
+    fun start(continuous: Boolean = true, noiseCancellation: Boolean = true): Boolean {
         if (!isAvailable()) {
             emit(mapOf("type" to "error", "message" to "Speech recognition not available on device"))
             return false
         }
         continuousMode = continuous
+        noiseCancellationEnabled = noiseCancellation
         isListening = true
+        if (noiseCancellation) {
+            applyAudioNoiseSuppression(true)
+        }
         startRecognizerSession()
         return true
     }
@@ -125,6 +154,7 @@ class VoiceDictationManager(
     fun stop() {
         continuousMode = false
         isListening = false
+        applyAudioNoiseSuppression(false)
         mainHandler.post {
             try {
                 // Use cancel() instead of stopListening() so Android does not fire
@@ -139,6 +169,7 @@ class VoiceDictationManager(
     fun destroy() {
         continuousMode = false
         isListening = false
+        applyAudioNoiseSuppression(false)
         mainHandler.post {
             try {
                 recognizer?.destroy()
