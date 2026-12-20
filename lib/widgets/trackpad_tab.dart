@@ -7,11 +7,13 @@ import '../theme/pocketpad_theme.dart';
 class TrackpadTab extends StatefulWidget {
   final InputTransport transport;
   final AppSettings settings;
+  final VoidCallback? onTripleTapKeyboard;
 
   const TrackpadTab({
     super.key,
     required this.transport,
     required this.settings,
+    this.onTripleTapKeyboard,
   });
 
   @override
@@ -26,8 +28,9 @@ class _TrackpadTabState extends State<TrackpadTab> {
   int _maxPointersInGesture = 0;
   DateTime? _gestureStart;
 
-  // Double-tap & hold to drag-select state
+  // Double-tap & hold to drag-select + triple-tap to switch to Keyboard
   DateTime? _lastSingleTapUp;
+  int _consecutiveTaps = 0;
   bool _doubleTapDragActive = false;
 
   double _pendingDx = 0;
@@ -133,16 +136,30 @@ class _TrackpadTabState extends State<TrackpadTab> {
       if (_doubleTapDragActive) {
         _doubleTapDragActive = false;
         _dragLockNotifier.value = false;
+        _consecutiveTaps = 0;
         widget.transport.sendMouse(_effectiveButtons, 0, 0, 0);
       } else if (!_movedSignificantly && elapsed.inMilliseconds < 250) {
         if (_maxPointersInGesture == 1) {
+          final withinChain = _lastSingleTapUp != null &&
+              now.difference(_lastSingleTapUp!).inMilliseconds <= 320;
+          _consecutiveTaps = withinChain ? _consecutiveTaps + 1 : 1;
           _lastSingleTapUp = now;
-          _tapMouseButton(0x01);
+
+          if (_consecutiveTaps >= 3) {
+            _consecutiveTaps = 0;
+            _lastSingleTapUp = null;
+            if (widget.settings.hapticsEnabled) HapticFeedback.mediumImpact();
+            widget.onTripleTapKeyboard?.call();
+          } else {
+            _tapMouseButton(0x01);
+          }
         } else if (_maxPointersInGesture == 2) {
+          _consecutiveTaps = 0;
           _lastSingleTapUp = null;
           _tapMouseButton(0x02);
         }
       } else {
+        _consecutiveTaps = 0;
         _lastSingleTapUp = null;
       }
 
@@ -319,8 +336,8 @@ class _TrackpadTabState extends State<TrackpadTab> {
                                     runSpacing: 6,
                                     children: const [
                                       _GestureChip('Tap Left'),
-                                      _GestureChip('2× Tap+Hold Drag'),
-                                      _GestureChip('2-tap Right'),
+                                      _GestureChip('2× Hold Drag'),
+                                      _GestureChip('3× Tap Keyboard'),
                                       _GestureChip('2-drag Scroll'),
                                     ],
                                   ),

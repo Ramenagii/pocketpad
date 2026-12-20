@@ -677,7 +677,11 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                   child: IndexedStack(
                     index: _tabIndex,
                     children: [
-                      TrackpadTab(transport: _transport, settings: _settings),
+                      TrackpadTab(
+                        transport: _transport,
+                        settings: _settings,
+                        onTripleTapKeyboard: () => setState(() => _tabIndex = 1),
+                      ),
                       KeyboardTab(transport: _transport, voiceService: _voiceService),
                       ControllerTab(transport: _transport),
                     ],
