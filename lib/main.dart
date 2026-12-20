@@ -198,6 +198,22 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                         onChanged: _settings.setMouseSensitivity,
                       ),
 
+                      // Natural Scroll toggle
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text(
+                          'Natural Scroll (Mobile)',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: PocketPadColors.onSurface,
+                          ),
+                        ),
+                        value: _settings.naturalScroll,
+                        activeThumbColor: PocketPadColors.primaryContainer,
+                        onChanged: _settings.setNaturalScroll,
+                      ),
+
                       // Haptics toggle
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,

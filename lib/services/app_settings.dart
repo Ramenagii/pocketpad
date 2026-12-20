@@ -7,11 +7,13 @@ class AppSettings extends ChangeNotifier {
   DominantHand _dominantHand = DominantHand.right;
   double _mouseSensitivity = 2.0;
   bool _hapticsEnabled = true;
+  bool _naturalScroll = true;
 
   DominantHand get dominantHand => _dominantHand;
   bool get isLeftHanded => _dominantHand == DominantHand.left;
   double get mouseSensitivity => _mouseSensitivity;
   bool get hapticsEnabled => _hapticsEnabled;
+  bool get naturalScroll => _naturalScroll;
 
   void setDominantHand(DominantHand hand) {
     if (_dominantHand == hand) return;
@@ -29,6 +31,12 @@ class AppSettings extends ChangeNotifier {
   void setHapticsEnabled(bool enabled) {
     if (_hapticsEnabled == enabled) return;
     _hapticsEnabled = enabled;
+    notifyListeners();
+  }
+
+  void setNaturalScroll(bool enabled) {
+    if (_naturalScroll == enabled) return;
+    _naturalScroll = enabled;
     notifyListeners();
   }
 }

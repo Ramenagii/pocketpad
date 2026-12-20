@@ -114,7 +114,9 @@ class _TrackpadTabState extends State<TrackpadTab> {
       _reticleNotifier.value = e.localPosition;
       _flushDeltas();
     } else if (_activePointers.length == 2) {
-      _pendingWheel += (-delta.dy / 12.0);
+      // Natural mobile scrolling: dragging fingers up (negative dy) scrolls down (negative HID wheel).
+      final dir = widget.settings.naturalScroll ? 1.0 : -1.0;
+      _pendingWheel += (dir * delta.dy / 12.0);
       _flushDeltas();
     }
   }
