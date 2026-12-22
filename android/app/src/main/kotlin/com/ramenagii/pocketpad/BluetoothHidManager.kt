@@ -35,6 +35,70 @@ class BluetoothHidManager(
     @Volatile private var hidDevice: BluetoothHidDevice? = null
     @Volatile private var connectedHost: BluetoothDevice? = null
     @Volatile private var isRegistered = false
+    @Volatile private var lastHostAddress: String? = null
+    @Volatile private var pendingConnectAddress: String? = null
+    @Volatile private var userDisconnected = false
+    @Volatile private var lastReportTimeMs: Long = 0L
+    private var reconnectAttempt = 0
+
+    // Keep-alive heartbeat prevents Windows/Android L2CAP idle sniff disconnects (~60s).
+    private val keepAliveRunnable = object : Runnable {
+        override fun run() {
+            val host = connectedHost
+            val proxy = hidDevice
+            if (host != null && proxy != null) {
+                val now = System.currentTimeMillis()
+                if (now - lastReportTimeMs >= 14_000L) {
+                    executor.execute {
+                        try {
+                            mousePayload[0] = (latestMouseButtons and 0x07).toByte()
+                            mousePayload[1] = 0
+                            mousePayload[2] = 0
+                            mousePayload[3] = 0
+                            proxy.sendReport(host, HidDescriptors.REPORT_ID_MOUSE, mousePayload)
+                            lastReportTimeMs = System.currentTimeMillis()
+                        } catch (_: Exception) {
+                        }
+                    }
+                }
+                mainHandler.postDelayed(this, 15_000L)
+            }
+        }
+    }
+
+    private fun startKeepAlive() {
+        mainHandler.removeCallbacks(keepAliveRunnable)
+        lastReportTimeMs = System.currentTimeMillis()
+        mainHandler.postDelayed(keepAliveRunnable, 15_000L)
+    }
+
+    private fun stopKeepAlive() {
+        mainHandler.removeCallbacks(keepAliveRunnable)
+    }
+
+    private val autoReconnectRunnable = Runnable {
+        if (userDisconnected || connectedHost != null) return@Runnable
+        val addr = lastHostAddress ?: return@Runnable
+        if (hidDevice == null || !isRegistered) {
+            pendingConnectAddress = addr
+            register()
+        } else {
+            connect(addr)
+        }
+    }
+
+    private fun scheduleAutoReconnect() {
+        if (userDisconnected || lastHostAddress == null || reconnectAttempt >= 4) return
+        val delayMs = when (reconnectAttempt) {
+            0 -> 1200L
+            1 -> 2500L
+            2 -> 5000L
+            else -> 8000L
+        }
+        reconnectAttempt++
+        mainHandler.removeCallbacks(autoReconnectRunnable)
+        mainHandler.postDelayed(autoReconnectRunnable, delayMs)
+    }
 
     // Pre-allocated report buffers (only accessed on executor thread)
     private val kbPayload = ByteArray(8)
@@ -81,6 +145,9 @@ class BluetoothHidManager(
                     hidDevice?.getConnectionState(pluggedDevice) == BluetoothProfile.STATE_CONNECTED
                 ) {
                     connectedHost = pluggedDevice
+                    lastHostAddress = pluggedDevice.address
+                    reconnectAttempt = 0
+                    startKeepAlive()
                     emit(
                         mapOf(
                             "type" to "connectionState",
@@ -89,8 +156,15 @@ class BluetoothHidManager(
                             "deviceAddress" to pluggedDevice.address
                         )
                     )
+                } else {
+                    val pending = pendingConnectAddress
+                    if (pending != null) {
+                        pendingConnectAddress = null
+                        connect(pending)
+                    }
                 }
             } else {
+                stopKeepAlive()
                 HidForegroundService.stop(context)
             }
         }
@@ -139,6 +213,11 @@ class BluetoothHidManager(
             when (state) {
                 BluetoothProfile.STATE_CONNECTED -> {
                     connectedHost = device
+                    lastHostAddress = device.address
+                    userDisconnected = false
+                    reconnectAttempt = 0
+                    mainHandler.removeCallbacks(autoReconnectRunnable)
+                    startKeepAlive()
                     HidForegroundService.start(context, "Connected to ${device.name ?: device.address}")
                     emit(
                         mapOf(
@@ -163,6 +242,7 @@ class BluetoothHidManager(
                     if (connectedHost?.address == device.address) {
                         connectedHost = null
                     }
+                    stopKeepAlive()
                     HidForegroundService.start(context, "Ready to connect via Bluetooth")
                     emit(
                         mapOf(
@@ -172,6 +252,9 @@ class BluetoothHidManager(
                             "deviceAddress" to device.address
                         )
                     )
+                    if (!userDisconnected) {
+                        scheduleAutoReconnect()
+                    }
                 }
             }
         }
@@ -215,6 +298,9 @@ class BluetoothHidManager(
     }
 
     fun unregister() {
+        userDisconnected = true
+        stopKeepAlive()
+        mainHandler.removeCallbacks(autoReconnectRunnable)
         try {
             hidDevice?.unregisterApp()
         } catch (_: Exception) {
@@ -243,11 +329,20 @@ class BluetoothHidManager(
 
     fun connect(address: String): Boolean {
         val device = bluetoothAdapter?.getRemoteDevice(address) ?: return false
-        val proxy = hidDevice ?: return false
+        userDisconnected = false
+        lastHostAddress = address
+        val proxy = hidDevice
+        if (proxy == null || !isRegistered) {
+            pendingConnectAddress = address
+            return register()
+        }
         return proxy.connect(device)
     }
 
     fun disconnect(): Boolean {
+        userDisconnected = true
+        stopKeepAlive()
+        mainHandler.removeCallbacks(autoReconnectRunnable)
         val host = connectedHost ?: return false
         val proxy = hidDevice ?: return false
         return proxy.disconnect(host)
@@ -271,6 +366,7 @@ class BluetoothHidManager(
             }
             try {
                 proxy.sendReport(host, HidDescriptors.REPORT_ID_KEYBOARD, kbPayload)
+                lastReportTimeMs = System.currentTimeMillis()
             } catch (_: Exception) {
             }
         }
@@ -331,6 +427,7 @@ class BluetoothHidManager(
             mousePayload[3] = wheel.toByte()
             try {
                 proxy.sendReport(host, HidDescriptors.REPORT_ID_MOUSE, mousePayload)
+                lastReportTimeMs = System.currentTimeMillis()
             } catch (_: Exception) {
             }
 
@@ -381,6 +478,7 @@ class BluetoothHidManager(
         }
         try {
             proxy.sendReport(host, HidDescriptors.REPORT_ID_GAMEPAD, gamepadPayload)
+            lastReportTimeMs = System.currentTimeMillis()
         } catch (_: Exception) {
         }
     }

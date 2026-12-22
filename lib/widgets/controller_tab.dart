@@ -550,8 +550,8 @@ class _FaceButtons extends StatelessWidget {
                   ps4 ? const Color(0xFF60A5FA) : PocketPadColors.connected,
                   ps4 ? const Color(0xFF2563EB) : PocketPadColors.connected,
                   Colors.white,
-                  (buttons & (1 << 0)) != 0,
-                  (d) => onButton(0, d),
+                  (buttons & (1 << (ps4 ? 1 : 0))) != 0,
+                  (d) => onButton(ps4 ? 1 : 0, d),
                 ),
               ),
               Positioned(
@@ -562,8 +562,8 @@ class _FaceButtons extends StatelessWidget {
                   ps4 ? const Color(0xFFF472B6) : PocketPadColors.secondary,
                   ps4 ? const Color(0xFFDB2777) : PocketPadColors.secondaryContainer,
                   Colors.white,
-                  (buttons & (1 << 2)) != 0,
-                  (d) => onButton(2, d),
+                  (buttons & (1 << (ps4 ? 0 : 2))) != 0,
+                  (d) => onButton(ps4 ? 0 : 2, d),
                 ),
               ),
               Positioned(
@@ -574,8 +574,8 @@ class _FaceButtons extends StatelessWidget {
                   PocketPadColors.error,
                   PocketPadColors.errorContainer,
                   PocketPadColors.onErrorContainer,
-                  (buttons & (1 << 1)) != 0,
-                  (d) => onButton(1, d),
+                  (buttons & (1 << (ps4 ? 2 : 1))) != 0,
+                  (d) => onButton(ps4 ? 2 : 1, d),
                 ),
               ),
             ],
@@ -741,35 +741,53 @@ class _AnalogStick extends StatefulWidget {
 }
 
 class _AnalogStickState extends State<_AnalogStick> {
-  Offset _knob = Offset.zero;
-  bool _active = false;
+  final ValueNotifier<Offset> _knobNotifier = ValueNotifier<Offset>(Offset.zero);
+  final ValueNotifier<bool> _activeNotifier = ValueNotifier<bool>(false);
   int? _activePointer;
+  int _lastNx = 0;
+  int _lastNy = 0;
+
+  @override
+  void dispose() {
+    _knobNotifier.dispose();
+    _activeNotifier.dispose();
+    super.dispose();
+  }
 
   void _update(Offset localPos) {
     if (widget.disabled) return;
     final radius = widget.size / 2;
     final center = Offset(radius, radius);
     var delta = localPos - center;
-    final maxTravel = radius * 0.6;
+    // Tighter throw (0.45 * radius) + responsive curve so sticks feel snappy & fast.
+    final maxTravel = radius * 0.45;
     if (delta.distance > maxTravel) {
       delta = Offset.fromDirection(delta.direction, maxTravel);
     }
-    setState(() {
-      _active = true;
-      _knob = delta;
-    });
-    final nx = ((delta.dx / maxTravel) * 127).round().clamp(-127, 127);
-    final ny = ((delta.dy / maxTravel) * 127).round().clamp(-127, 127);
-    widget.onChanged(nx, ny);
+    _activeNotifier.value = true;
+    _knobNotifier.value = delta;
+
+    final mag = (delta.distance / maxTravel).clamp(0.0, 1.0);
+    final curvedMag = mag == 0.0 ? 0.0 : math.pow(mag, 0.72).toDouble();
+    final dir = delta.direction;
+    final nx = (math.cos(dir) * curvedMag * 127).round().clamp(-127, 127);
+    final ny = (math.sin(dir) * curvedMag * 127).round().clamp(-127, 127);
+    if (nx != _lastNx || ny != _lastNy) {
+      _lastNx = nx;
+      _lastNy = ny;
+      widget.onChanged(nx, ny);
+    }
   }
 
   void _reset() {
     _activePointer = null;
-    setState(() {
-      _active = false;
-      _knob = Offset.zero;
-    });
-    widget.onChanged(0, 0);
+    _activeNotifier.value = false;
+    _knobNotifier.value = Offset.zero;
+    if (_lastNx != 0 || _lastNy != 0) {
+      _lastNx = 0;
+      _lastNy = 0;
+      widget.onChanged(0, 0);
+    }
   }
 
   @override
@@ -793,14 +811,19 @@ class _AnalogStickState extends State<_AnalogStick> {
           onPointerCancel: (e) {
             if (e.pointer == _activePointer) _reset();
           },
-          child: SizedBox(
-            width: widget.size,
-            height: widget.size,
-            child: CustomPaint(
-              painter: _StickPainter(
-                knobOffset: _knob,
-                active: _active,
-                label: widget.label,
+          child: RepaintBoundary(
+            child: SizedBox(
+              width: widget.size,
+              height: widget.size,
+              child: ValueListenableBuilder<Offset>(
+                valueListenable: _knobNotifier,
+                builder: (_, knob, _) => CustomPaint(
+                  painter: _StickPainter(
+                    knobOffset: knob,
+                    active: _activeNotifier.value,
+                    label: widget.label,
+                  ),
+                ),
               ),
             ),
           ),
