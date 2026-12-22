@@ -48,20 +48,9 @@ class VoiceDictationManager(
     }
 
     private fun applyAudioNoiseSuppression(enable: Boolean) {
-        val am = audioManager ?: return
-        try {
-            if (enable) {
-                if (previousAudioMode == null) {
-                    previousAudioMode = am.mode
-                }
-                // MODE_IN_COMMUNICATION engages hardware voice-DSP noise suppression on Android.
-                am.mode = AudioManager.MODE_IN_COMMUNICATION
-            } else {
-                previousAudioMode?.let { am.mode = it }
-                previousAudioMode = null
-            }
-        } catch (_: Exception) {
-        }
+        // Avoid forcing AudioManager.MODE_IN_COMMUNICATION, which routes to the low-quality
+        // VoIP mic on some Android/ColorOS devices and degrades SpeechRecognizer accuracy.
+        // Noise filtering is handled cleanly via RecognizerIntent silence/endpointing tuning.
     }
 
     private val listener = object : RecognitionListener {
@@ -98,7 +87,7 @@ class VoiceDictationManager(
                 emit(mapOf("type" to "final", "text" to text))
             }
             if (continuousMode && isListening) {
-                mainHandler.postDelayed({ startRecognizerSession() }, 120)
+                mainHandler.postDelayed({ startRecognizerSession() }, 250)
             } else {
                 isListening = false
                 emit(mapOf("type" to "state", "listening" to false))

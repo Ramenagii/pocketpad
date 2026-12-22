@@ -41,7 +41,6 @@ class _KeyboardTabState extends State<KeyboardTab> {
   bool _acceptingVoiceText = false;
   int _voiceSessionId = 0;
   String _liveTranscript = '';
-  String _lastVoicePartial = '';
   Future<void> _voiceTypeQueue = Future<void>.value();
 
   @override
@@ -122,7 +121,6 @@ class _KeyboardTabState extends State<KeyboardTab> {
     if (_listening) {
       _voiceSessionId++;
       _acceptingVoiceText = false;
-      _lastVoicePartial = '';
       await widget.voiceService.stop();
       if (mounted) {
         setState(() => _listening = false);
@@ -140,7 +138,6 @@ class _KeyboardTabState extends State<KeyboardTab> {
       return;
     }
     _voiceSessionId++;
-    _lastVoicePartial = '';
     _acceptingVoiceText = true;
     final ok = await widget.voiceService.start(
       continuous: true,
@@ -152,19 +149,12 @@ class _KeyboardTabState extends State<KeyboardTab> {
     }
   }
 
-  void _enqueueVoiceDelta(int sessionId, String nextText, {required bool resetAfter}) {
+  void _enqueueVoiceFinal(int sessionId, String text) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return;
     _voiceTypeQueue = _voiceTypeQueue.then((_) async {
       if (!_acceptingVoiceText || sessionId != _voiceSessionId) return;
-      final delta = computeTextDelta(_lastVoicePartial, nextText);
-      for (int i = 0; i < delta.backspaces; i++) {
-        if (!_acceptingVoiceText || sessionId != _voiceSessionId) return;
-        await widget.transport.tapKey(HidKeyCodes.backspace);
-      }
-      if (delta.textToType.isNotEmpty) {
-        if (!_acceptingVoiceText || sessionId != _voiceSessionId) return;
-        await widget.transport.typeText(delta.textToType);
-      }
-      _lastVoicePartial = resetAfter ? '' : nextText;
+      await widget.transport.typeText('$trimmed ');
     });
   }
 
@@ -176,20 +166,19 @@ class _KeyboardTabState extends State<KeyboardTab> {
         setState(() => _listening = isNowListening);
         if (!isNowListening) {
           _acceptingVoiceText = false;
-          _lastVoicePartial = '';
         }
         break;
       case 'partial':
+        // Show live partial transcript on phone only; do NOT type unstable partials
+        // over Bluetooth HID (prevents mid-word backspace races and letter stuttering).
         if (!_acceptingVoiceText) return;
-        final partial = event.text ?? '';
-        setState(() => _liveTranscript = partial);
-        _enqueueVoiceDelta(_voiceSessionId, partial, resetAfter: false);
+        setState(() => _liveTranscript = event.text ?? '');
         break;
       case 'final':
         if (!_acceptingVoiceText) return;
         final finalText = event.text ?? '';
         setState(() => _liveTranscript = finalText);
-        _enqueueVoiceDelta(_voiceSessionId, '$finalText ', resetAfter: true);
+        _enqueueVoiceFinal(_voiceSessionId, finalText);
         break;
       case 'error':
         if (event.errorMessage != null) {
