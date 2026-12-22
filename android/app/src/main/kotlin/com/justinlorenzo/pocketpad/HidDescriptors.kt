@@ -93,6 +93,10 @@ object HidDescriptors {
         0x75.toByte(), 0x04.toByte(), //   Report Size (4 padding)
         0x95.toByte(), 0x01.toByte(), //   Report Count (1)
         0x81.toByte(), 0x03.toByte(), //   Input (Constant)
+        // Reset Global Physical Min/Max & Unit so Hat Switch's 0..315 deg doesn't leak into analog sticks!
+        0x35.toByte(), 0x00.toByte(), //   Physical Minimum (0)
+        0x45.toByte(), 0x00.toByte(), //   Physical Maximum (0)
+        0x65.toByte(), 0x00.toByte(), //   Unit (None)
         0x09.toByte(), 0x30.toByte(), //   Usage (X - Left Stick X)
         0x09.toByte(), 0x31.toByte(), //   Usage (Y - Left Stick Y)
         0x09.toByte(), 0x32.toByte(), //   Usage (Z - Right Stick X, standard DirectInput/Steam)

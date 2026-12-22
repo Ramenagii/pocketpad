@@ -77,6 +77,19 @@ class BluetoothHidManager(
             )
             if (registered) {
                 HidForegroundService.start(context, "Ready to connect via Bluetooth")
+                if (pluggedDevice != null &&
+                    hidDevice?.getConnectionState(pluggedDevice) == BluetoothProfile.STATE_CONNECTED
+                ) {
+                    connectedHost = pluggedDevice
+                    emit(
+                        mapOf(
+                            "type" to "connectionState",
+                            "state" to "connected",
+                            "deviceName" to (pluggedDevice.name ?: pluggedDevice.address),
+                            "deviceAddress" to pluggedDevice.address
+                        )
+                    )
+                }
             } else {
                 HidForegroundService.stop(context)
             }
@@ -96,8 +109,27 @@ class BluetoothHidManager(
             }
         }
 
+        override fun onSetReport(device: BluetoothDevice, type: Byte, id: Byte, data: ByteArray?) {
+            // Acknowledge host output/feature reports (e.g. Caps/Num Lock LEDs) cleanly.
+            hidDevice?.reportError(device, BluetoothHidDevice.ERROR_RSP_SUCCESS)
+        }
+
         override fun onSetProtocol(device: BluetoothDevice, protocol: Byte) {
-            // Accept protocol changes cleanly so Windows never stalls.
+            hidDevice?.reportError(device, BluetoothHidDevice.ERROR_RSP_SUCCESS)
+        }
+
+        override fun onVirtualCableUnplug(device: BluetoothDevice) {
+            if (connectedHost?.address == device.address) {
+                connectedHost = null
+            }
+            emit(
+                mapOf(
+                    "type" to "connectionState",
+                    "state" to "disconnected",
+                    "deviceName" to (device.name ?: device.address),
+                    "deviceAddress" to device.address
+                )
+            )
         }
 
         override fun onConnectionStateChanged(device: BluetoothDevice, state: Int) {
