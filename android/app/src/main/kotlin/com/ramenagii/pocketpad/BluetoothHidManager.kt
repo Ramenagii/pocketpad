@@ -96,14 +96,17 @@ class BluetoothHidManager(
         }
 
         override fun onGetReport(device: BluetoothDevice, type: Byte, id: Byte, bufferSize: Int) {
-            val size = when (id.toInt()) {
-                HidDescriptors.REPORT_ID_KEYBOARD -> 8
-                HidDescriptors.REPORT_ID_MOUSE -> 4
-                HidDescriptors.REPORT_ID_GAMEPAD -> 7
-                else -> 0
+            val reply = when (id.toInt()) {
+                HidDescriptors.REPORT_ID_KEYBOARD -> ByteArray(8)
+                HidDescriptors.REPORT_ID_MOUSE -> ByteArray(4)
+                HidDescriptors.REPORT_ID_GAMEPAD -> byteArrayOf(
+                    0x00, 0x00, 0x08, // buttons=0, hat=neutral (8)
+                    0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte() // sticks centered (128)
+                )
+                else -> null
             }
-            if (size > 0) {
-                hidDevice?.replyReport(device, type, id, ByteArray(size))
+            if (reply != null) {
+                hidDevice?.replyReport(device, type, id, reply)
             } else {
                 hidDevice?.reportError(device, BluetoothHidDevice.ERROR_RSP_INVALID_RPT_ID)
             }
@@ -370,10 +373,11 @@ class BluetoothHidManager(
             gamepadPayload[0] = (gpButtons and 0xFF).toByte()
             gamepadPayload[1] = ((gpButtons shr 8) and 0xFF).toByte()
             gamepadPayload[2] = (gpHat and 0x0F).toByte()
-            gamepadPayload[3] = gpLx.coerceIn(-127, 127).toByte()
-            gamepadPayload[4] = gpLy.coerceIn(-127, 127).toByte()
-            gamepadPayload[5] = gpRx.coerceIn(-127, 127).toByte()
-            gamepadPayload[6] = gpRy.coerceIn(-127, 127).toByte()
+            // Map signed -127..127 from Flutter to canonical unsigned 0..255 (center = 128)
+            gamepadPayload[3] = (gpLx.coerceIn(-127, 127) + 128).toByte()
+            gamepadPayload[4] = (gpLy.coerceIn(-127, 127) + 128).toByte()
+            gamepadPayload[5] = (gpRx.coerceIn(-127, 127) + 128).toByte()
+            gamepadPayload[6] = (gpRy.coerceIn(-127, 127) + 128).toByte()
         }
         try {
             proxy.sendReport(host, HidDescriptors.REPORT_ID_GAMEPAD, gamepadPayload)
