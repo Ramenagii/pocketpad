@@ -7,14 +7,18 @@ enum DominantHand { right, left }
 
 enum UiStyle { pocketpad, apple }
 
-/// Shared reactive app settings + local activity log, persisted to device storage
-/// so all changes and logs survive closing and reopening the app.
+enum ControllerPreset { ps4, xbox }
+
+/// Shared reactive app settings + local activity log, persisted atomically via
+/// Android SharedPreferences so all changes survive closing and reopening the app.
 class AppSettings extends ChangeNotifier {
   static const _channel = MethodChannel('com.justinlorenzo.pocketpad/hid');
   static const int _maxLogs = 50;
 
   DominantHand _dominantHand = DominantHand.right;
-  UiStyle _uiStyle = UiStyle.pocketpad;
+  UiStyle _uiStyle = UiStyle.apple;
+  ControllerPreset _controllerPreset = ControllerPreset.ps4;
+  bool _gamingMode = false;
   double _mouseSensitivity = 2.0;
   bool _hapticsEnabled = true;
   bool _naturalScroll = true;
@@ -23,10 +27,21 @@ class AppSettings extends ChangeNotifier {
   String? _lastHostName;
   final List<String> _logs = [];
 
+  // Normalized (-1..1) offset tweaks for customizable controller widgets
+  final Map<String, List<double>> _controllerOffsets = {
+    'lStick': [0.0, 0.0],
+    'rStick': [0.0, 0.0],
+    'dpad': [0.0, 0.0],
+    'face': [0.0, 0.0],
+  };
+
   DominantHand get dominantHand => _dominantHand;
   bool get isLeftHanded => _dominantHand == DominantHand.left;
   UiStyle get uiStyle => _uiStyle;
   bool get isAppleStyle => _uiStyle == UiStyle.apple;
+  ControllerPreset get controllerPreset => _controllerPreset;
+  bool get isPs4Preset => _controllerPreset == ControllerPreset.ps4;
+  bool get gamingMode => _gamingMode;
   double get mouseSensitivity => _mouseSensitivity;
   bool get hapticsEnabled => _hapticsEnabled;
   bool get naturalScroll => _naturalScroll;
@@ -34,6 +49,8 @@ class AppSettings extends ChangeNotifier {
   String? get lastHostAddress => _lastHostAddress;
   String? get lastHostName => _lastHostName;
   List<String> get logs => List.unmodifiable(_logs);
+
+  List<double> offsetFor(String key) => _controllerOffsets[key] ?? const [0.0, 0.0];
 
   Future<void> load() async {
     if (!Platform.isAndroid) return;
@@ -47,7 +64,10 @@ class AppSettings extends ChangeNotifier {
       _dominantHand =
           (map['dominantHand'] == 'left') ? DominantHand.left : DominantHand.right;
       _uiStyle =
-          (map['uiStyle'] == 'apple') ? UiStyle.apple : UiStyle.pocketpad;
+          (map['uiStyle'] == 'pocketpad') ? UiStyle.pocketpad : UiStyle.apple;
+      _controllerPreset =
+          (map['controllerPreset'] == 'xbox') ? ControllerPreset.xbox : ControllerPreset.ps4;
+      _gamingMode = (map['gamingMode'] as bool?) ?? false;
       _mouseSensitivity =
           ((map['mouseSensitivity'] as num?)?.toDouble() ?? 2.0).clamp(0.6, 4.0);
       _hapticsEnabled = (map['hapticsEnabled'] as bool?) ?? true;
@@ -55,6 +75,20 @@ class AppSettings extends ChangeNotifier {
       _noiseCancellation = (map['noiseCancellation'] as bool?) ?? true;
       _lastHostAddress = map['lastHostAddress'] as String?;
       _lastHostName = map['lastHostName'] as String?;
+
+      final savedOffsets = map['controllerOffsets'] as Map<String, dynamic>?;
+      if (savedOffsets != null) {
+        for (final k in _controllerOffsets.keys) {
+          final v = savedOffsets[k];
+          if (v is List && v.length == 2) {
+            _controllerOffsets[k] = [
+              (v[0] as num).toDouble().clamp(-80.0, 80.0),
+              (v[1] as num).toDouble().clamp(-80.0, 80.0),
+            ];
+          }
+        }
+      }
+
       final savedLogs = (map['logs'] as List<dynamic>?)?.cast<String>() ?? const [];
       _logs
         ..clear()
@@ -71,12 +105,15 @@ class AppSettings extends ChangeNotifier {
       final payload = jsonEncode({
         'dominantHand': _dominantHand == DominantHand.left ? 'left' : 'right',
         'uiStyle': _uiStyle == UiStyle.apple ? 'apple' : 'pocketpad',
+        'controllerPreset': _controllerPreset == ControllerPreset.ps4 ? 'ps4' : 'xbox',
+        'gamingMode': _gamingMode,
         'mouseSensitivity': _mouseSensitivity,
         'hapticsEnabled': _hapticsEnabled,
         'naturalScroll': _naturalScroll,
         'noiseCancellation': _noiseCancellation,
         'lastHostAddress': _lastHostAddress,
         'lastHostName': _lastHostName,
+        'controllerOffsets': _controllerOffsets,
         'logs': _logs,
       });
       await _channel.invokeMethod('saveLocalState', {'json': payload});
@@ -113,13 +150,59 @@ class AppSettings extends ChangeNotifier {
   void setDominantHand(DominantHand hand) {
     if (_dominantHand == hand) return;
     _dominantHand = hand;
-    addLog('Handedness set to ${hand == DominantHand.left ? "Left-Handed" : "Right-Handed"}');
+    addLog('Handedness: ${hand == DominantHand.left ? "Left" : "Right"}');
   }
 
   void setUiStyle(UiStyle style) {
     if (_uiStyle == style) return;
     _uiStyle = style;
-    addLog('UI style set to ${style == UiStyle.apple ? "Apple iOS" : "PocketPad"}');
+    addLog('UI Style: ${style == UiStyle.apple ? "Apple iOS" : "PocketPad"}');
+  }
+
+  void setControllerPreset(ControllerPreset preset) {
+    if (_controllerPreset == preset) return;
+    _controllerPreset = preset;
+    addLog('Controller preset: ${preset == ControllerPreset.ps4 ? "PS4" : "Xbox"}');
+  }
+
+  void setGamingMode(bool enabled) {
+    if (_gamingMode == enabled) return;
+    _gamingMode = enabled;
+    notifyListeners();
+    _save();
+  }
+
+  void updateControllerOffset(String key, double dx, double dy) {
+    final cur = _controllerOffsets[key] ?? [0.0, 0.0];
+    _controllerOffsets[key] = [
+      (cur[0] + dx).clamp(-80.0, 80.0),
+      (cur[1] + dy).clamp(-80.0, 80.0),
+    ];
+    notifyListeners();
+    _save();
+  }
+
+  void applyLayoutSuggestion(String presetName) {
+    switch (presetName) {
+      case 'claw':
+        _controllerOffsets['lStick'] = [-12.0, 12.0];
+        _controllerOffsets['dpad'] = [10.0, -14.0];
+        _controllerOffsets['rStick'] = [-10.0, 14.0];
+        _controllerOffsets['face'] = [12.0, -12.0];
+        break;
+      case 'compact':
+        _controllerOffsets['lStick'] = [14.0, 0.0];
+        _controllerOffsets['dpad'] = [10.0, 0.0];
+        _controllerOffsets['rStick'] = [-10.0, 0.0];
+        _controllerOffsets['face'] = [-14.0, 0.0];
+        break;
+      default: // standard
+        _controllerOffsets['lStick'] = [0.0, 0.0];
+        _controllerOffsets['dpad'] = [0.0, 0.0];
+        _controllerOffsets['rStick'] = [0.0, 0.0];
+        _controllerOffsets['face'] = [0.0, 0.0];
+    }
+    addLog('Controller layout: $presetName');
   }
 
   void setMouseSensitivity(double value) {

@@ -104,13 +104,19 @@ class MainActivity : FlutterActivity() {
                         result.success(hidManager.sendGamepad(buttons, hat, lx, ly, rx, ry))
                     }
                     "loadLocalState" -> {
-                        val f = java.io.File(applicationContext.filesDir, "pocketpad_state.json")
-                        result.success(if (f.exists()) f.readText() else null)
+                        val prefs = applicationContext.getSharedPreferences("pocketpad_prefs", MODE_PRIVATE)
+                        val saved = prefs.getString("state_json", null)
+                        if (saved != null) {
+                            result.success(saved)
+                        } else {
+                            val f = java.io.File(applicationContext.filesDir, "pocketpad_state.json")
+                            result.success(if (f.exists()) f.readText() else null)
+                        }
                     }
                     "saveLocalState" -> {
                         val json = call.argument<String>("json") ?: "{}"
-                        val f = java.io.File(applicationContext.filesDir, "pocketpad_state.json")
-                        f.writeText(json)
+                        val prefs = applicationContext.getSharedPreferences("pocketpad_prefs", MODE_PRIVATE)
+                        prefs.edit().putString("state_json", json).commit()
                         result.success(true)
                     }
                     else -> result.notImplemented()
