@@ -1,1 +1,1 @@
--keep class com.justinlorenzo.pocketpad.** { *; }
+-keep class com.ramenagii.pocketpad.** { *; }

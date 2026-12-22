@@ -1,4 +1,4 @@
-package com.justinlorenzo.pocketpad
+package com.ramenagii.pocketpad
 
 /**
  * Composite USB/Bluetooth HID Report Descriptor combining:

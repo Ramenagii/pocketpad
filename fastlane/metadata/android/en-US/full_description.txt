@@ -1,0 +1,9 @@
+PocketPad turns your Android phone into a low-latency Bluetooth Keyboard, Precision Trackpad/Mouse, Game Controller, and Mic Voice-to-Type remote for Windows, macOS, and Linux — with zero PC software required.
+
+Features:
+- Precision Trackpad & Mouse: 1-finger move with dynamic acceleration, tap to left-click, double-tap & hold to drag-select, 2-finger tap to right-click, and natural mobile 2-finger scrolling.
+- Phone-Native Keyboard + PC Bar: Uses your phone's own keyboard (Gboard/system IME) with sticky Ctrl/Alt/Shift/Win, Esc, Tab, Del, Home, End, F1-F12, and Arrow keys.
+- Mic Voice-to-Type: Speak into your phone to transcribe and type live onto your PC, with hardware voice-DSP noise cancellation.
+- Multi-Touch Game Controller: PS4 and Xbox button presets, Gaming Mode (full-screen), customizable thumb layout (drag-to-reposition + Standard/Claw/Compact presets), dual analog sticks, and 8-way D-pad.
+- Customizable UI & Handedness: Switch between Apple iOS and PocketPad themes, Left-Handed or Right-Handed top bar, and auto-saved local preferences.
+- Privacy-First: No analytics, no ads, no cloud tracking.

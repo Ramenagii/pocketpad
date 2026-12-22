@@ -12,7 +12,7 @@ enum ControllerPreset { ps4, xbox }
 /// Shared reactive app settings + local activity log, persisted atomically via
 /// Android SharedPreferences so all changes survive closing and reopening the app.
 class AppSettings extends ChangeNotifier {
-  static const _channel = MethodChannel('com.justinlorenzo.pocketpad/hid');
+  static const _channel = MethodChannel('com.ramenagii.pocketpad/hid');
   static const int _maxLogs = 50;
 
   DominantHand _dominantHand = DominantHand.right;

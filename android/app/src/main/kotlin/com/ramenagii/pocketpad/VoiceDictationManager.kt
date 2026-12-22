@@ -1,4 +1,4 @@
-package com.justinlorenzo.pocketpad
+package com.ramenagii.pocketpad
 
 import android.content.Context
 import android.content.Intent

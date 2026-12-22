@@ -1,4 +1,4 @@
-package com.justinlorenzo.pocketpad
+package com.ramenagii.pocketpad
 
 import android.annotation.SuppressLint
 import android.app.Activity

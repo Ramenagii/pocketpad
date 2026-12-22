@@ -59,8 +59,8 @@ InputTransport createInputTransport() {
 }
 
 class AndroidBluetoothHidTransport implements InputTransport {
-  static const _method = MethodChannel('com.justinlorenzo.pocketpad/hid');
-  static const _event = EventChannel('com.justinlorenzo.pocketpad/hid_events');
+  static const _method = MethodChannel('com.ramenagii.pocketpad/hid');
+  static const _event = EventChannel('com.ramenagii.pocketpad/hid_events');
 
   HidConnectionState _lastState = HidConnectionState.disconnected;
   String? _lastName;

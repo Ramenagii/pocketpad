@@ -1,0 +1,5 @@
+- Package ID updated to com.ramenagii.pocketpad for store release
+- Multi-touch Controller (PS4 & Xbox presets, Gaming Mode, drag-to-reposition layout)
+- Precision Trackpad with double-tap drag-select & natural mobile scrolling
+- Phone-native Keyboard + Mic Voice-to-Type with noise cancellation
+- Apple iOS & PocketPad UI themes, Left/Right-Handed layout, and atomic local persistence

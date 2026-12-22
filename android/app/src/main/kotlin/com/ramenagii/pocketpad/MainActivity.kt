@@ -1,4 +1,4 @@
-package com.justinlorenzo.pocketpad
+package com.ramenagii.pocketpad
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -12,10 +12,10 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     companion object {
-        private const val HID_CHANNEL = "com.justinlorenzo.pocketpad/hid"
-        private const val HID_EVENTS_CHANNEL = "com.justinlorenzo.pocketpad/hid_events"
-        private const val VOICE_CHANNEL = "com.justinlorenzo.pocketpad/voice"
-        private const val VOICE_EVENTS_CHANNEL = "com.justinlorenzo.pocketpad/voice_events"
+        private const val HID_CHANNEL = "com.ramenagii.pocketpad/hid"
+        private const val HID_EVENTS_CHANNEL = "com.ramenagii.pocketpad/hid_events"
+        private const val VOICE_CHANNEL = "com.ramenagii.pocketpad/voice"
+        private const val VOICE_EVENTS_CHANNEL = "com.ramenagii.pocketpad/voice_events"
 
         private const val REQ_HID_PERMS = 2001
         private const val REQ_MIC_PERM = 2002

@@ -18,8 +18,8 @@ class VoiceEvent {
 }
 
 class VoiceService {
-  static const _method = MethodChannel('com.justinlorenzo.pocketpad/voice');
-  static const _event = EventChannel('com.justinlorenzo.pocketpad/voice_events');
+  static const _method = MethodChannel('com.ramenagii.pocketpad/voice');
+  static const _event = EventChannel('com.ramenagii.pocketpad/voice_events');
 
   Stream<VoiceEvent> get events {
     if (!Platform.isAndroid) return const Stream.empty();
