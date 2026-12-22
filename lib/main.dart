@@ -67,6 +67,7 @@ class _PocketPadHomeState extends State<PocketPadHome> {
   StreamSubscription<HidStatusEvent>? _sub;
 
   int _tabIndex = 0;
+  int _previousTabIndex = 0;
   HidConnectionState _connectionState = HidConnectionState.disconnected;
   String? _connectedName;
   String? _connectedAddress;
@@ -729,8 +730,14 @@ class _PocketPadHomeState extends State<PocketPadHome> {
 
         final quickKeyboardBtn = GestureDetector(
           onTap: () {
-            setState(() => _tabIndex = 1);
-            _focusKeyboardSignal.value++;
+            if (_tabIndex == 1) {
+              FocusManager.instance.primaryFocus?.unfocus();
+              setState(() => _tabIndex = _previousTabIndex);
+            } else {
+              _previousTabIndex = _tabIndex;
+              setState(() => _tabIndex = 1);
+              _focusKeyboardSignal.value++;
+            }
           },
           child: Container(
             width: 32,

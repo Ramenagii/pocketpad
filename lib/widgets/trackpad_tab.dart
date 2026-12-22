@@ -30,6 +30,7 @@ class _TrackpadTabState extends State<TrackpadTab> {
   // Double-tap & hold to drag-select
   DateTime? _lastSingleTapUp;
   bool _doubleTapDragActive = false;
+  int _tapReleaseToken = 0;
 
   double _pendingDx = 0;
   double _pendingDy = 0;
@@ -83,9 +84,10 @@ class _TrackpadTabState extends State<TrackpadTab> {
       final now = DateTime.now();
       _gestureStart = now;
 
-      // Double-tap & hold within 280ms engages left-button drag-select.
+      // Double-tap & hold within 380ms engages left-button drag-select.
       if (_lastSingleTapUp != null &&
-          now.difference(_lastSingleTapUp!).inMilliseconds <= 280) {
+          now.difference(_lastSingleTapUp!).inMilliseconds <= 380) {
+        _tapReleaseToken++; // Cancel any pending 1st-tap release!
         _doubleTapDragActive = true;
         _dragLockNotifier.value = true;
         _lastSingleTapUp = null;
@@ -170,8 +172,10 @@ class _TrackpadTabState extends State<TrackpadTab> {
 
   Future<void> _tapMouseButton(int mask) async {
     _hapticLight();
+    final token = ++_tapReleaseToken;
     await widget.transport.sendMouse(_effectiveButtons | mask, 0, 0, 0);
     await Future<void>.delayed(const Duration(milliseconds: 16));
+    if (token != _tapReleaseToken || _doubleTapDragActive) return;
     await widget.transport.sendMouse(_effectiveButtons, 0, 0, 0);
   }
 
