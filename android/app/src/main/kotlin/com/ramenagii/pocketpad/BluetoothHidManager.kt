@@ -260,24 +260,52 @@ class BluetoothHidManager(
         }
     }
 
+    private fun buildSdpSettings(): BluetoothHidDeviceAppSdpSettings =
+        BluetoothHidDeviceAppSdpSettings(
+            "PocketPad",
+            "Bluetooth Keyboard, Mouse & Gamepad",
+            "PocketPad",
+            BluetoothHidDevice.SUBCLASS1_COMBO,
+            HidDescriptors.COMPOSITE_DESCRIPTOR
+        )
+
+    private fun registerHidApp(deviceProxy: BluetoothHidDevice, attempt: Int = 0) {
+        if (isRegistered) return
+        val ok = try {
+            deviceProxy.registerApp(buildSdpSettings(), null, null, executor, hidCallback)
+        } catch (_: Exception) {
+            false
+        }
+        if (!ok) {
+            if (attempt < 3) {
+                // Clear any stale HID registration from a previous session and retry.
+                try {
+                    deviceProxy.unregisterApp()
+                } catch (_: Exception) {
+                }
+                mainHandler.postDelayed({
+                    val current = hidDevice
+                    if (current != null && !isRegistered) {
+                        registerHidApp(current, attempt + 1)
+                    }
+                }, 350L * (attempt + 1))
+            } else {
+                emit(
+                    mapOf(
+                        "type" to "error",
+                        "message" to "Bluetooth HID busy — toggle Bluetooth off/on or close other remote apps"
+                    )
+                )
+            }
+        }
+    }
+
     private val profileListener = object : BluetoothProfile.ServiceListener {
         override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
             if (profile != BluetoothProfile.HID_DEVICE) return
             val deviceProxy = proxy as? BluetoothHidDevice ?: return
             hidDevice = deviceProxy
-
-            val sdp = BluetoothHidDeviceAppSdpSettings(
-                "PocketPad",
-                "Bluetooth Keyboard, Mouse & Gamepad",
-                "PocketPad",
-                BluetoothHidDevice.SUBCLASS1_COMBO,
-                HidDescriptors.COMPOSITE_DESCRIPTOR
-            )
-            // Null QoS lets the Bluetooth stack use full native HID bandwidth without throttling.
-            val ok = deviceProxy.registerApp(sdp, null, null, executor, hidCallback)
-            if (!ok) {
-                emit(mapOf("type" to "error", "message" to "registerApp returned false"))
-            }
+            registerHidApp(deviceProxy, 0)
         }
 
         override fun onServiceDisconnected(profile: Int) {
@@ -285,6 +313,7 @@ class BluetoothHidManager(
                 hidDevice = null
                 connectedHost = null
                 isRegistered = false
+                stopKeepAlive()
                 emit(mapOf("type" to "connectionState", "state" to "disconnected"))
             }
         }
@@ -293,7 +322,12 @@ class BluetoothHidManager(
     fun register(): Boolean {
         val adapter = bluetoothAdapter ?: return false
         if (!adapter.isEnabled) return false
-        if (hidDevice != null && isRegistered) return true
+        val existing = hidDevice
+        if (existing != null) {
+            if (isRegistered) return true
+            registerHidApp(existing, 0)
+            return true
+        }
         return adapter.getProfileProxy(context, profileListener, BluetoothProfile.HID_DEVICE)
     }
 
