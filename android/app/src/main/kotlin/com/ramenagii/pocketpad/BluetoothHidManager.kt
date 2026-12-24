@@ -218,6 +218,9 @@ class BluetoothHidManager(
                     reconnectAttempt = 0
                     mainHandler.removeCallbacks(autoReconnectRunnable)
                     startKeepAlive()
+                    // Send an initial neutral centered gamepad report (128,128,128,128) so
+                    // Windows/DirectInput/browsers never start with axes stuck at 0 (-1.00787).
+                    sendGamepad(0, 8, 0, 0, 0, 0)
                     HidForegroundService.start(context, "Connected to ${device.name ?: device.address}")
                     emit(
                         mapOf(

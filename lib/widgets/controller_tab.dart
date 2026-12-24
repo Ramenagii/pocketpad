@@ -257,6 +257,7 @@ class _ControllerTabState extends State<ControllerTab> {
             label: 'L',
             size: size,
             disabled: _editLayoutMode,
+            sensitivity: widget.settings.controllerSensitivity,
             readoutNotifier: _leftReadout,
             onChanged: (x, y) {
               _lx = x;
@@ -273,6 +274,7 @@ class _ControllerTabState extends State<ControllerTab> {
             label: 'R',
             size: size,
             disabled: _editLayoutMode,
+            sensitivity: widget.settings.controllerSensitivity,
             readoutNotifier: _rightReadout,
             onChanged: (x, y) {
               _rx = x;
@@ -725,6 +727,7 @@ class _AnalogStick extends StatefulWidget {
   final String label;
   final double size;
   final bool disabled;
+  final double sensitivity;
   final ValueNotifier<String> readoutNotifier;
   final void Function(int x, int y) onChanged;
 
@@ -732,6 +735,7 @@ class _AnalogStick extends StatefulWidget {
     required this.label,
     required this.size,
     this.disabled = false,
+    this.sensitivity = 1.2,
     required this.readoutNotifier,
     required this.onChanged,
   });
@@ -768,7 +772,9 @@ class _AnalogStickState extends State<_AnalogStick> {
     _knobNotifier.value = delta;
 
     final mag = (delta.distance / maxTravel).clamp(0.0, 1.0);
-    final curvedMag = mag == 0.0 ? 0.0 : math.pow(mag, 0.72).toDouble();
+    final curvedMag = mag == 0.0
+        ? 0.0
+        : (math.pow(mag, 0.72).toDouble() * widget.sensitivity).clamp(0.0, 1.0);
     final dir = delta.direction;
     final nx = (math.cos(dir) * curvedMag * 127).round().clamp(-127, 127);
     final ny = (math.sin(dir) * curvedMag * 127).round().clamp(-127, 127);

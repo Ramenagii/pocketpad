@@ -20,6 +20,7 @@ class AppSettings extends ChangeNotifier {
   ControllerPreset _controllerPreset = ControllerPreset.ps4;
   bool _gamingMode = false;
   double _mouseSensitivity = 2.0;
+  double _controllerSensitivity = 1.2;
   bool _hapticsEnabled = true;
   bool _naturalScroll = true;
   bool _noiseCancellation = true;
@@ -43,6 +44,7 @@ class AppSettings extends ChangeNotifier {
   bool get isPs4Preset => _controllerPreset == ControllerPreset.ps4;
   bool get gamingMode => _gamingMode;
   double get mouseSensitivity => _mouseSensitivity;
+  double get controllerSensitivity => _controllerSensitivity;
   bool get hapticsEnabled => _hapticsEnabled;
   bool get naturalScroll => _naturalScroll;
   bool get noiseCancellation => _noiseCancellation;
@@ -70,6 +72,8 @@ class AppSettings extends ChangeNotifier {
       _gamingMode = (map['gamingMode'] as bool?) ?? false;
       _mouseSensitivity =
           ((map['mouseSensitivity'] as num?)?.toDouble() ?? 2.0).clamp(0.6, 4.0);
+      _controllerSensitivity =
+          ((map['controllerSensitivity'] as num?)?.toDouble() ?? 1.2).clamp(0.4, 2.5);
       _hapticsEnabled = (map['hapticsEnabled'] as bool?) ?? true;
       _naturalScroll = (map['naturalScroll'] as bool?) ?? true;
       _noiseCancellation = (map['noiseCancellation'] as bool?) ?? true;
@@ -108,6 +112,7 @@ class AppSettings extends ChangeNotifier {
         'controllerPreset': _controllerPreset == ControllerPreset.ps4 ? 'ps4' : 'xbox',
         'gamingMode': _gamingMode,
         'mouseSensitivity': _mouseSensitivity,
+        'controllerSensitivity': _controllerSensitivity,
         'hapticsEnabled': _hapticsEnabled,
         'naturalScroll': _naturalScroll,
         'noiseCancellation': _noiseCancellation,
@@ -209,6 +214,14 @@ class AppSettings extends ChangeNotifier {
     final clamped = value.clamp(0.6, 4.0);
     if (_mouseSensitivity == clamped) return;
     _mouseSensitivity = clamped;
+    notifyListeners();
+    _save();
+  }
+
+  void setControllerSensitivity(double value) {
+    final clamped = value.clamp(0.4, 2.5);
+    if (_controllerSensitivity == clamped) return;
+    _controllerSensitivity = clamped;
     notifyListeners();
     _save();
   }

@@ -370,6 +370,36 @@ class _PocketPadHomeState extends State<PocketPadHome> {
                         onChanged: _settings.setMouseSensitivity,
                       ),
 
+                      // Joystick Sensitivity slider
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Joystick Sensitivity',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                              color: PocketPadColors.onSurfaceVariant,
+                            ),
+                          ),
+                          Text(
+                            '${_settings.controllerSensitivity.toStringAsFixed(1)}x',
+                            style: TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 12,
+                              color: PocketPadColors.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+                      Slider(
+                        value: _settings.controllerSensitivity,
+                        min: 0.4,
+                        max: 2.5,
+                        divisions: 21,
+                        onChanged: _settings.setControllerSensitivity,
+                      ),
+
                       // Natural Scroll toggle
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
