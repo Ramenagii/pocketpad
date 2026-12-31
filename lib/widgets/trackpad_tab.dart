@@ -84,14 +84,15 @@ class _TrackpadTabState extends State<TrackpadTab> {
       final now = DateTime.now();
       _gestureStart = now;
 
-      // Double-tap & hold within 380ms engages left-button drag-select.
+      // Double-tap & hold within 420ms engages instant left-button drag-select.
       if (_lastSingleTapUp != null &&
-          now.difference(_lastSingleTapUp!).inMilliseconds <= 380) {
-        _tapReleaseToken++; // Cancel any pending 1st-tap release!
+          now.difference(_lastSingleTapUp!).inMilliseconds <= 420) {
+        _tapReleaseToken++; // Cancel any pending 1st-tap release
         _doubleTapDragActive = true;
         _dragLockNotifier.value = true;
         _lastSingleTapUp = null;
         _hapticLight();
+        // Ensure clean button-down state immediately so drag starts on the very first pixel
         widget.transport.sendMouse(_effectiveButtons, 0, 0, 0);
       }
     } else if (_activePointers.length > _maxPointersInGesture) {
@@ -106,7 +107,7 @@ class _TrackpadTabState extends State<TrackpadTab> {
 
     final delta = e.localPosition - prev;
     final dist = delta.distance;
-    if (_downPos != null && (e.localPosition - _downPos!).distance > 10.0) {
+    if (_downPos != null && (e.localPosition - _downPos!).distance > 16.0) {
       _movedSignificantly = true;
     }
 
@@ -138,7 +139,7 @@ class _TrackpadTabState extends State<TrackpadTab> {
         _doubleTapDragActive = false;
         _dragLockNotifier.value = false;
         widget.transport.sendMouse(_effectiveButtons, 0, 0, 0);
-      } else if (!_movedSignificantly && elapsed.inMilliseconds < 250) {
+      } else if (!_movedSignificantly && elapsed.inMilliseconds < 300) {
         if (_maxPointersInGesture == 1) {
           _lastSingleTapUp = now;
           _tapMouseButton(0x01);
@@ -252,7 +253,7 @@ class _TrackpadTabState extends State<TrackpadTab> {
                                     valueListenable: _touchingNotifier,
                                     builder: (_, touching, _) {
                                       return Opacity(
-                                        opacity: touching ? 1.0 : 0.55,
+                                        opacity: touching ? 0.85 : 0.0,
                                         child: Container(
                                           width: 40,
                                           height: 40,
@@ -292,30 +293,18 @@ class _TrackpadTabState extends State<TrackpadTab> {
                                   children: [
                                     ValueListenableBuilder<bool>(
                                       valueListenable: _dragLockNotifier,
-                                      builder: (_, dragLocked, _) => Text(
-                                        dragLocked ? 'DRAG SELECT' : 'HID MOUSE',
-                                        style: TextStyle(
-                                          fontFamily: 'monospace',
-                                          fontSize: 12,
-                                          fontWeight:
-                                              dragLocked ? FontWeight.w600 : FontWeight.w400,
-                                          color: dragLocked
-                                              ? PocketPadColors.primary
-                                              : PocketPadColors.outline,
-                                        ),
-                                      ),
+                                      builder: (_, dragLocked, _) => dragLocked
+                                          ? Text(
+                                              'Dragging',
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                                color: PocketPadColors.primary,
+                                              ),
+                                            )
+                                          : const SizedBox.shrink(),
                                     ),
-                                    ValueListenableBuilder<String>(
-                                      valueListenable: _deltaNotifier,
-                                      builder: (_, text, _) => Text(
-                                        text,
-                                        style: TextStyle(
-                                          fontFamily: 'monospace',
-                                          fontSize: 12,
-                                          color: PocketPadColors.outline,
-                                        ),
-                                      ),
-                                    ),
+                                    const SizedBox.shrink(),
                                   ],
                                 ),
                                 IgnorePointer(

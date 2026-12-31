@@ -41,6 +41,7 @@ class _KeyboardTabState extends State<KeyboardTab> {
   bool _acceptingVoiceText = false;
   int _voiceSessionId = 0;
   String _liveTranscript = '';
+  int _committedWordCount = 0;
   Future<void> _voiceTypeQueue = Future<void>.value();
 
   @override
@@ -121,6 +122,7 @@ class _KeyboardTabState extends State<KeyboardTab> {
     if (_listening) {
       _voiceSessionId++;
       _acceptingVoiceText = false;
+      _committedWordCount = 0;
       await widget.voiceService.stop();
       if (mounted) {
         setState(() => _listening = false);
@@ -139,6 +141,7 @@ class _KeyboardTabState extends State<KeyboardTab> {
     }
     _voiceSessionId++;
     _acceptingVoiceText = true;
+    _committedWordCount = 0;
     final ok = await widget.voiceService.start(
       continuous: true,
       noiseCancellation: widget.settings.noiseCancellation,
@@ -149,12 +152,11 @@ class _KeyboardTabState extends State<KeyboardTab> {
     }
   }
 
-  void _enqueueVoiceFinal(int sessionId, String text) {
-    final trimmed = text.trim();
-    if (trimmed.isEmpty) return;
+  void _enqueueVoiceChunk(int sessionId, String chunk) {
+    if (chunk.isEmpty) return;
     _voiceTypeQueue = _voiceTypeQueue.then((_) async {
       if (!_acceptingVoiceText || sessionId != _voiceSessionId) return;
-      await widget.transport.typeText('$trimmed ');
+      await widget.transport.typeText(chunk);
     });
   }
 
@@ -166,21 +168,39 @@ class _KeyboardTabState extends State<KeyboardTab> {
         setState(() => _listening = isNowListening);
         if (!isNowListening) {
           _acceptingVoiceText = false;
+          _committedWordCount = 0;
         }
         break;
       case 'partial':
-        // Show live partial transcript on phone only; do NOT type unstable partials
-        // over Bluetooth HID (prevents mid-word backspace races and letter stuttering).
+        // Real-time 1:1 word-by-word streaming: commit every completed word
+        // (all words before the currently-forming last word) immediately over HID.
         if (!_acceptingVoiceText) return;
-        setState(() => _liveTranscript = event.text ?? '');
+        final partialText = (event.text ?? '').trim();
+        setState(() => _liveTranscript = partialText);
+        if (partialText.isEmpty) return;
+        final words = partialText.split(RegExp(r'\s+'));
+        final stableCount = words.length - 1;
+        if (stableCount > _committedWordCount) {
+          final newWords = words.sublist(_committedWordCount, stableCount).join(' ');
+          _committedWordCount = stableCount;
+          _enqueueVoiceChunk(_voiceSessionId, '$newWords ');
+        }
         break;
       case 'final':
         if (!_acceptingVoiceText) return;
-        final finalText = event.text ?? '';
+        final finalText = (event.text ?? '').trim();
         setState(() => _liveTranscript = finalText);
-        _enqueueVoiceFinal(_voiceSessionId, finalText);
+        if (finalText.isNotEmpty) {
+          final words = finalText.split(RegExp(r'\s+'));
+          if (words.length > _committedWordCount) {
+            final remaining = words.sublist(_committedWordCount).join(' ');
+            _enqueueVoiceChunk(_voiceSessionId, '$remaining ');
+          }
+        }
+        _committedWordCount = 0;
         break;
       case 'error':
+        _committedWordCount = 0;
         if (event.errorMessage != null) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('Voice error: ${event.errorMessage}')),
